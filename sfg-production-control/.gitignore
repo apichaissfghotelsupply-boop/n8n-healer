@@ -1,0 +1,4 @@
+# ไฟล์ที่สร้างจากการทดสอบ (สร้างใหม่ได้ด้วย node tests/run-tests.js / render-previews.js)
+tests/output/*.html
+tests/output/*.png
+node_modules/

@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+:root{--navy:#0F172A;--blue:#2563EB;--light:#F1F5F9;--line:#E2E8F0;--green:#16A34A;--orange:#F59E0B;--red:#DC2626;--muted:#64748B}
+*{box-sizing:border-box}
+body{font-family:'Sarabun','Noto Sans Thai','Leelawadee UI',Tahoma,Arial,sans-serif;font-size:13px;color:var(--navy);margin:0;background:#fff}
+header{background:var(--navy);color:#fff;padding:10px 12px;position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;font-weight:700}
+header small{color:#CBD5E1;font-size:11px}
+main{padding:8px 12px 90px}
+label{display:block;font-size:12px;font-weight:600;margin:9px 0 3px;color:#334155}
+input,select,textarea{width:100%;padding:7px 8px;border:1px solid #CBD5E1;border-radius:6px;font:inherit;font-size:13px;background:#fff;color:var(--navy)}
+input:focus,select:focus,textarea:focus{outline:2px solid #93C5FD;border-color:var(--blue)}
+select[size]{padding:2px}
+textarea{min-height:52px;resize:vertical}
+.req::after{content:' *';color:var(--red)}
+.f{min-width:0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.wide .row4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.row4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;background:#F8FAFC}
+.btn{display:inline-block;border:0;border-radius:6px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer;background:var(--blue);color:#fff;white-space:nowrap}
+.btn.sec{background:#E2E8F0;color:var(--navy)}
+.btn.warn{background:var(--orange);color:#111}
+.btn.danger{background:var(--red)}
+.btn.small{padding:5px 9px;font-size:12px}
+.btn:disabled{opacity:.55;cursor:wait}
+.actions{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;z-index:6;align-items:center}
+.actions .grow{flex:1;font-size:11px;color:var(--muted)}
+.msg{padding:8px 10px;border-radius:6px;margin:8px 0;font-size:12.5px;white-space:pre-wrap;line-height:1.45}
+.msg.ok{background:#DCFCE7;color:#14532D}.msg.err{background:#FEE2E2;color:#7F1D1D}.msg.warn{background:#FEF3C7;color:#78350F}.msg.info{background:#DBEAFE;color:#1E3A8A}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700;background:#E2E8F0;margin-left:2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;margin-top:4px}
+.kv b{color:var(--muted);font-weight:600}
+.qty{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
+.wide .qty{grid-template-columns:repeat(5,1fr)}
+.qty div{background:#fff;border:1px solid var(--line);border-radius:6px;padding:3px;text-align:center;font-size:10.5px;color:var(--muted)}
+.qty b{display:block;font-size:15px;color:var(--navy)}
+.flags{margin-top:6px;font-size:12px;color:var(--red);line-height:1.4}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.tabs button{border:1px solid #CBD5E1;background:#fff;border-radius:14px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+.tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.muted{color:var(--muted);font-size:12px}
+.hint{color:var(--muted);font-size:11px;margin-top:3px;line-height:1.35}
+.line-card{border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;padding:4px 10px 10px;margin:10px 0;background:#fff}
+.line-card h4{margin:6px 0 0;font-size:13px}
+.x{float:right;background:none;border:0;color:var(--red);cursor:pointer;font-size:13px;font-weight:700;margin-top:4px}
+.check{display:flex;align-items:center;gap:6px;margin:9px 0;font-weight:600;font-size:12.5px}
+.check input{width:auto;margin:0}
+.grid-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.grid-acts .btn{width:100%;text-align:left}
+.spinner{display:inline-block;width:12px;height:12px;border:2px solid #93C5FD;border-top-color:transparent;border-radius:50%;animation:sp 1s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.sec-t{font-weight:700;margin:14px 0 2px;padding-top:8px;border-top:1px dashed var(--line);font-size:13px}
+.inline{display:flex;gap:6px;align-items:end}
+.inline>*{flex:1}
+.inline>.btn{flex:0 0 auto}
+a.link{color:var(--blue);cursor:pointer;text-decoration:underline;font-size:12px}
+</style>
+</head>
+<body>
+<header><h1 id="title">SFG Production</h1><small id="subtitle">ระบบวางแผนและควบคุมการผลิต</small></header>
+<main id="app"><div class="msg info"><span class="spinner"></span> กำลังโหลดข้อมูล…</div></main>
+<div class="actions" id="actions"></div>
+<script>
+var BOOT = <?!= boot ?>;
+var S = { ctx: null, mode: BOOT.mode || 'console', jobId: BOOT.jobId || '', job: null, rid: newRid(), busy: false, tab: '', lines: null, jf: null, from: '' };
+if (BOOT.dialog) document.body.classList.add('wide');
+
+function newRid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function fmt(n) { return Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+function val(id) { var el = $(id); if (!el) return ''; return el.type === 'checkbox' ? el.checked : String(el.value).trim(); }
+function num(id) { var x = parseFloat(String(val(id)).replace(/,/g, '')); return isFinite(x) ? x : 0; }
+function call(fn, arg) {
+  return new Promise(function (res, rej) { google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](arg); });
+}
+function fmtDT(s) { if (!s) return '–'; var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/.exec(s); if (!m) return s; return m[3] + '/' + m[2] + '/' + ((+m[1] + 543) % 100) + (m[4] ? ' ' + m[4] : ''); }
+function fmtD(s) { return s ? fmtDT(String(s).slice(0, 10)) : '–'; }
+function opt(v, label, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+function opts(list, cur, blank) { return (blank !== undefined ? opt('', blank, !cur) : '') + list.map(function (x) { var v = typeof x === 'object' ? x.v : x, l = typeof x === 'object' ? x.l : x; return opt(v, l, v === cur); }).join(''); }
+function fld(id, label, input, hint, req) { return '<div class="f"><label for="' + id + '"' + (req ? ' class="req"' : '') + '>' + label + '</label>' + input + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>'; }
+function inp(id, value, type, extra) { return '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(value == null ? '' : value) + '" ' + (extra || '') + '>'; }
+function sel(id, options, extra) { return '<select id="' + id + '" ' + (extra || '') + '>' + options + '</select>'; }
+function chk(id, label, on) { return '<label class="check"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
+function qtyGrid(items) { return '<div class="qty">' + items.map(function (x) { return '<div><b>' + fmt(x[1]) + '</b>' + esc(x[0]) + '</div>'; }).join('') + '</div>'; }
+function todayAt(t) { return S.ctx.today + 'T' + (t || '08:30'); }
+function onlyDate(s) { return s ? String(s).slice(0, 10) : ''; }
+
+var TITLES = {
+  console: ['🧰 แผงคำสั่งงาน', 'คลิกแถวงานในตาราง แล้วกด "แถวที่เลือก" หรือค้นหางาน'],
+  start: ['▶ เริ่มงาน', 'บันทึกเวลาเริ่มจริง (ไม่แก้แผน)'], output: ['✔ บันทึกผล / ปิดงาน', 'บันทึกผลบางส่วนได้หลายครั้ง ยอดสะสมคำนวณจาก Log'],
+  issue: ['⚠ แจ้งปัญหา', 'ระบุสาเหตุ ผู้แก้ แนวทาง และวันที่คาดว่าจะเสร็จ'], send: ['📤 บันทึกส่งเย็บ', 'ส่งได้ไม่เกินชิ้นงานที่พร้อมจริง'],
+  receive: ['📥 บันทึกรับคืนงานเย็บ', 'รับคืนได้หลายงวด · บันทึกผล QC และงานแก้'], reschedule: ['📅 เลื่อนแผนงาน', 'เก็บแผนเดิมไว้ในประวัติ ไม่แก้เวลาจริง'],
+  returnPlan: ['🗓 วันนัดรับคืน', 'แยกวันคาดการณ์กับวันที่ผู้รับเย็บยืนยัน'], cancel: ['✕ ยกเลิกงาน', 'งานที่ยกเลิกไม่นับในภาระงาน แต่ยังดูประวัติได้'],
+  void: ['↩ ยกเลิกรายการที่บันทึกผิด', 'ใช้รายการ VOID แทนการลบ เพื่อเก็บประวัติ'], order: ['📋 เพิ่มใบสั่งผลิต', 'PDN + รายการสินค้า + แบ่งล็อต'],
+  orderEdit: ['✎ แก้ไขใบสั่งผลิต / วัตถุดิบ', 'การเปลี่ยนกำหนดส่ง/สถานะต้องระบุเหตุผล'], batch: ['🧩 แบ่ง Batch เพิ่ม', 'แบ่งล็อตเพิ่มจากจำนวนที่ยังไม่แบ่ง'],
+  job: ['➕ เพิ่มงานผลิต', 'สร้างงานตัด/เย็บ/QC และแบ่งให้หลายช่างได้'], resource: ['👤 เพิ่มช่าง / ทีม / ผู้รับเย็บ', 'ตารางจะเพิ่มคอลัมน์ให้อัตโนมัติ'],
+  availability: ['🗓 วันหยุด / วันลา / OT', 'ระบบหักออกจากกำลังการผลิตอัตโนมัติ'], settings: ['⚙ ตั้งค่าระบบ', 'ค่าตั้งต้นสำหรับทดลอง ปรับได้ทั้งหมด']
+};
+var JOB_MODES = { console: 'any', start: 'startable', output: 'active', issue: 'issue', send: 'sew', receive: 'sewAll', reschedule: 'active', returnPlan: 'sewAll', cancel: 'active', void: 'any' };
+
+function jobFilter(kind, j) {
+  switch (kind) {
+    case 'startable': return j.active && j.status === 'Planned';
+    case 'active': return j.active;
+    case 'issue': return j.active || j.status === 'Blocked';
+    case 'sew': return j.process === 'SEW' && j.active;
+    case 'sewAll': return j.process === 'SEW';
+    default: return true;
+  }
+}
+
+function showMsg(type, text, warnings) {
+  var h = '<div class="msg ' + type + '">' + esc(text) + '</div>';
+  if (warnings && warnings.length) h += '<div class="msg warn">⚠ ' + warnings.map(esc).join('\n⚠ ') + '</div>';
+  $('msg').innerHTML = h;
+  $('msg').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function setBusy(b, label) {
+  S.busy = b;
+  var btn = $('submitBtn');
+  if (btn) { btn.disabled = b; btn.innerHTML = b ? '<span class="spinner"></span> กำลังบันทึก…' : esc(btn.getAttribute('data-label')); }
+}
+
+function setStatus(html) { var el = $('status'); if (el) el.innerHTML = html; }
+
+function refreshScreens() {
+  setStatus('<span class="spinner"></span> กำลังอัปเดตตารางและ Dashboard…');
+  call('sfgRefreshAfterAction').then(function (r) {
+    setStatus(r && r.ok ? '✓ หน้าจออัปเดตแล้ว · ' + esc(r.text) : '⚠ อัปเดตหน้าจอไม่สำเร็จ: ' + esc(r && r.message) + ' — ใช้เมนู รีเฟรช');
+  }).catch(function (e) { setStatus('⚠ อัปเดตหน้าจอไม่สำเร็จ: ' + esc(e.message || e)); });
+}
+
+function reloadContext() { return call('sfgGetContext', S.mode).then(function (c) { S.ctx = c; }); }
+
+function doSubmit(extra) {
+  if (S.busy) return;
+  var f = FORMS[S.mode], sub;
+  try { sub = f.submit(); } catch (e) { showMsg('err', e.message); return; }
+  if (!sub) return;
+  sub.payload.requestId = S.rid;
+  if (extra) for (var k in extra) sub.payload[k] = extra[k];
+  setBusy(true);
+  call(sub.fn, sub.payload).then(function (res) {
+    setBusy(false);
+    if (res.needConfirm) { showConfirm(res.message); return; }
+    if (!res.ok) { showMsg('err', res.message); return; }
+    S.rid = newRid();
+    showMsg(res.duplicate ? 'info' : 'ok', '✓ ' + res.message, res.warnings);
+    if (res.refresh) refreshScreens();
+    reloadContext().then(function () {
+      if (f.afterSave) f.afterSave(res);
+      else if (S.jobId) loadJob(S.jobId, true);
+    });
+  }).catch(function (e) { setBusy(false); showMsg('err', 'บันทึกไม่สำเร็จ: ' + (e.message || e)); });
+}
+
+function showConfirm(message) {
+  $('msg').innerHTML = '<div class="msg warn">' + esc(message) + fld('ovr', 'เหตุผล', inp('ovr', ''), '', true) +
+    '<div style="margin-top:8px"><button class="btn warn" id="ovrok">ยืนยันและบันทึก</button> <button class="btn sec" id="ovrno">ไม่บันทึก</button></div></div>';
+  $('ovrok').onclick = function () {
+    var r = val('ovr');
+    if (!r) { $('ovr').focus(); return; }
+    doSubmit({ confirmOver: true, reason: r, overReason: r });
+  };
+  $('ovrno').onclick = function () { $('msg').innerHTML = ''; };
+}
+
+/* ---------- เลือกงาน + การ์ดงาน ---------- */
+
+function pickerHtml(kind) {
+  var list = S.ctx.jobs.filter(function (j) { return jobFilter(kind, j); });
+  var cur = list.some(function (j) { return j.id === S.jobId; }) ? S.jobId : '';
+  return '<div class="inline"><div>' + fld('jq', 'งาน (' + list.length + ')', inp('jq', '', 'search', 'placeholder="ค้นหา Job / PDN / ลูกค้า / ช่าง"')) + '</div>' +
+    '<button class="btn sec small" id="usesel" title="ดึง Job ID จากแถว/เซลล์ที่เลือกในตาราง">⤓ แถวที่เลือก</button></div>' +
+    '<select id="jsel" size="' + (BOOT.dialog ? 6 : 5) + '" style="margin-top:4px">' + list.map(function (j) { return opt(j.id, j.label, j.id === cur); }).join('') + '</select>' +
+    (list.length ? '' : '<div class="hint">ไม่มีงานที่ใช้คำสั่งนี้ได้</div>') + '<div id="jobcard"></div>';
+}
+
+function bindPicker() {
+  var q = $('jq'), s = $('jsel');
+  if (!s) return;
+  q.oninput = function () {
+    var t = q.value.trim().toLowerCase();
+    Array.prototype.forEach.call(s.options, function (o) { o.hidden = t && o.text.toLowerCase().indexOf(t) < 0; });
+  };
+  s.onchange = function () { loadJob(s.value); };
+  $('usesel').onclick = function () {
+    call('sfgGetSelectedJobId').then(function (id) {
+      if (!id) { showMsg('warn', 'ยังไม่ได้เลือกแถวงานในตาราง (คลิกแถวที่มี Job ID ก่อน)'); return; }
+      var has = Array.prototype.some.call(s.options, function (o) { return o.value === id; });
+      if (!has) { showMsg('warn', id + ' ใช้กับคำสั่งนี้ไม่ได้ (สถานะ/ขั้นตอนไม่ตรง)'); return; }
+      s.value = id; loadJob(id);
+    });
+  };
+  if (S.jobId && s.value === S.jobId) loadJob(S.jobId);
+}
+
+function loadJob(id, keepMsg) {
+  if (id !== S.jobId || !keepMsg) { S.inst = null; if (!keepMsg) S.tab = ''; }
+  S.jobId = id; S.job = null;
+  if (!keepMsg) $('msg').innerHTML = '';
+  $('jobcard').innerHTML = '<div class="muted"><span class="spinner"></span> กำลังโหลดงาน…</div>';
+  $('form').innerHTML = '';
+  call('sfgGetJobInfo', id).then(function (info) {
+    S.job = info;
+    $('jobcard').innerHTML = cardHtml(info);
+    if (info.ok) renderForm();
+  }).catch(function (e) { $('jobcard').innerHTML = '<div class="msg err">' + esc(e.message || e) + '</div>'; });
+}
+
+function cardHtml(j) {
+  if (!j || !j.ok) return '<div class="msg err">' + esc(j ? j.message : 'ไม่พบงาน') + '</div>';
+  var q;
+  if (j.process === 'SEW' && j.sq) {
+    var s = j.sq;
+    q = qtyGrid([['แผน', j.plannedQty], ['ส่งแล้ว', s.sent], ['รับคืน', s.received], ['ค้างเย็บ', Math.max(0, s.pendingSew)], ['รอ QC', Math.max(0, s.awaitingQC)],
+      ['ผ่าน QC', s.qcPass], ['ไม่ผ่าน QC', s.qcFail], ['รอแก้', Math.max(0, s.awaitingRework)], ['กำลังแก้', Math.max(0, s.inRework)], ['ชิ้นพร้อมส่ง', j.availableInput]]);
+  } else q = qtyGrid([['แผน', j.plannedQty], ['ทำได้', j.completedQty], ['เสีย/ไม่ผ่าน', j.rejectedQty]]);
+  var kv = [['งาน', j.processTh + (j.process === 'SEW' && j.step ? ' · ' + j.step : '') + (j.predId ? ' (ต่อจาก ' + j.predId + ')' : '')], ['PDN', j.pdnId + ' · ' + j.customer],
+    ['สินค้า', j.product + (j.size ? ' ' + j.size : '') + ' (' + j.unit + ')'], ['ล็อต', j.batchId + ' (' + fmt(j.batchQty) + ')'],
+    ['ผู้รับผิดชอบ', (j.resName || 'ยังไม่กำหนด') + (j.external ? ' · ภายนอก' : '')], ['แผนล่าสุด', fmtDT(j.plannedStart) + ' – ' + fmtDT(j.plannedEnd)]];
+  if (j.revision) kv.push(['แผนตั้งต้น', j.baseline + ' (เลื่อน ' + j.revision + ' ครั้ง)']);
+  if (j.actualStart) kv.push(['เวลาจริง', j.actualStart + (j.actualEnd ? ' – ' + j.actualEnd : ' – (ยังไม่จบ)')]);
+  if (j.external) kv.push(['วันคืน', (j.confirmedReturn ? fmtD(j.confirmedReturn) + ' ✓ ผู้รับเย็บยืนยัน' : 'รอยืนยัน') + (j.expectedReturn ? ' · คาดการณ์ ' + fmtD(j.expectedReturn) : '')]);
+  if (j.blockedReason) kv.push(['ปัญหา', j.blockedReason + (j.issueOwner ? ' · ผู้แก้ ' + j.issueOwner : '') + (j.corrective ? ' · ' + j.corrective : '')]);
+  return '<div class="card"><div><b>' + esc(j.id) + '</b> <span class="badge">' + esc(j.statusTh) + '</span>' + (j.sewStatus ? '<span class="badge">' + esc(j.sewStatus) + '</span>' : '') + '</div>' +
+    '<div class="kv">' + kv.map(function (x) { return '<b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span>'; }).join('') + '</div>' + q +
+    (j.flags.length ? '<div class="flags">' + j.flags.map(function (f) { return '⚠ ' + esc(f.th) + (f.detail ? ': ' + esc(f.detail) : ''); }).join('<br>') + '</div>' : '') + '</div>';
+}
+
+function tabsHtml(list, cur) {
+  return '<div class="tabs">' + list.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (t[0] === cur ? 'on' : '') + '">' + esc(t[1]) + '</button>'; }).join('') + '</div>';
+}
+function bindTabs(onPick) {
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.onclick = function () { S.tab = b.getAttribute('data-tab'); onPick(S.tab); };
+  });
+}
+
+/* ---------- ประกอบหน้าจอ ---------- */
+
+function render() {
+  var t = TITLES[S.mode] || ['SFG Production', ''];
+  $('title').textContent = t[0];
+  $('subtitle').textContent = t[1];
+  var f = FORMS[S.mode];
+  var h = '<div id="msg"></div>';
+  if (S.from === 'console' && S.mode !== 'console') h += '<a class="link" id="back">← กลับแผงคำสั่ง</a>';
+  if (JOB_MODES[S.mode]) h += pickerHtml(JOB_MODES[S.mode]);
+  h += '<div id="form"></div>';
+  $('app').innerHTML = h;
+  if ($('back')) $('back').onclick = function () { S.mode = 'console'; S.from = ''; S.tab = ''; render(); };
+  var label = f.submitLabel || 'บันทึก';
+  $('actions').innerHTML = (f.noSubmit ? '' : '<button class="btn" id="submitBtn" data-label="' + esc(label) + '">' + esc(label) + '</button>') +
+    '<span class="grow" id="status"></span>' + (BOOT.dialog ? '<button class="btn sec" onclick="google.script.host.close()">ปิด</button>' : '');
+  if ($('submitBtn')) $('submitBtn').onclick = function () { doSubmit(); };
+  if (JOB_MODES[S.mode]) { bindPicker(); if (!S.job) renderForm(); } else renderForm();
+}
+
+function renderForm() {
+  var f = FORMS[S.mode];
+  if (JOB_MODES[S.mode] && S.mode !== 'console' && (!S.job || !S.job.ok)) { $('form').innerHTML = ''; return; }
+  $('form').innerHTML = f.html();
+  if (f.bind) f.bind();
+}
+
+var FORMS = {};
+</script>
+<script>
+/* ======================= ฟอร์มที่ใช้กับงานที่เลือก ======================= */
+
+FORMS.console = {
+  noSubmit: true,
+  html: function () {
+    var j = S.job;
+    if (!j || !j.ok) return '<div class="hint">เลือกงานจากรายการ หรือคลิกแถวงานในตารางแล้วกด "แถวที่เลือก"</div>';
+    var a = [];
+    if (j.status === 'Planned') a.push(['start', '▶ เริ่มงาน']);
+    if (j.status !== 'Cancelled') a.push(j.process === 'SEW' ? ['receive', '📥 รับคืน / ผล QC'] : ['output', '✔ บันทึกผล / ปิดงาน']);
+    if (j.process === 'SEW' && j.status !== 'Cancelled') { a.push(['send', '📤 ส่งเย็บ / ส่งแก้']); a.push(['returnPlan', '🗓 วันนัดรับคืน']); }
+    if (j.status !== 'Completed' && j.status !== 'Cancelled') {
+      a.push(['issue', j.status === 'Blocked' ? '⚠ อัปเดต/ปลดปัญหา' : '⚠ แจ้งปัญหา']); a.push(['reschedule', '📅 เลื่อนแผน']); a.push(['cancel', '✕ ยกเลิกงาน']);
+    }
+    a.push(['void', '↩ ยกเลิกรายการผิด']);
+    return '<div class="sec-t">คำสั่งสำหรับ ' + esc(j.id) + '</div><div class="grid-acts">' +
+      a.map(function (x) { return '<button class="btn sec small" data-go="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
+      '<div class="hint" style="margin-top:10px">เคล็ดลับ: เปิดแผงนี้ค้างไว้ คลิกแถวงานในตาราง → กด "แถวที่เลือก" → เลือกคำสั่ง → กรอกจำนวน → บันทึก</div>';
+  },
+  bind: function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
+      b.onclick = function () { S.from = 'console'; S.mode = b.getAttribute('data-go'); S.tab = ''; render(); };
+    });
+  }
+};
+
+FORMS.start = {
+  submitLabel: 'บันทึกเริ่มงาน',
+  html: function () {
+    var j = S.job, h = fld('st_at', 'เวลาเริ่มจริง', inp('st_at', S.ctx.now, 'datetime-local'), 'ค่าเริ่มต้น = ตอนนี้ (บันทึกเป็นเวลาจริง ไม่แก้แผน)', true);
+    if (j.process === 'SEW') {
+      var def = Math.max(0, Math.min(j.availableInput, j.plannedQty - j.sq.sent));
+      h += fld('st_send', 'จำนวนชิ้นงานที่รับไปเย็บ (บันทึกเป็น "ส่งเย็บ")', inp('st_send', def || '', 'number', 'min="0"'), 'ชิ้นงานพร้อมจริงจากขั้นก่อน ' + fmt(j.availableInput) + ' · เว้นว่างถ้ายังไม่ได้ส่งชิ้นงาน');
+    }
+    return h;
+  },
+  submit: function () { return { fn: 'sfgStartJob', payload: { jobId: S.jobId, actualStart: val('st_at'), sendQty: num('st_send') } }; }
+};
+
+FORMS.output = {
+  submitLabel: 'บันทึกผล',
+  html: function () {
+    var j = S.job;
+    if (j.process === 'SEW') return '<div class="msg info">งานเย็บบันทึกผลเป็น "รับคืน" (ยอดสะสมคำนวณจาก Log)</div>' + FORMS.receive.html();
+    if (j.process === 'QC') {
+      var t = j.qcTargets;
+      return fld('o_target', 'งานเย็บที่ตรวจ', sel('o_target', t.length ? t.map(function (x) { return opt(x.id, x.label, x.id === j.predId); }).join('') : opt('', 'ยังไม่มีชิ้นงานรอตรวจในล็อตนี้')), 'แสดงเฉพาะงานเย็บขั้นสุดท้ายที่มีชิ้นงานรอตรวจ', true) +
+        '<div class="row">' + fld('o_pass', 'ผ่าน QC', inp('o_pass', '', 'number', 'min="0"')) + fld('o_fail', 'ไม่ผ่าน QC', inp('o_fail', '', 'number', 'min="0"')) + '</div>' +
+        fld('o_failr', 'สาเหตุที่ไม่ผ่าน', inp('o_failr', '')) + fld('o_at', 'วันเวลาที่ตรวจ', inp('o_at', S.ctx.now, 'datetime-local')) +
+        chk('o_close', 'ปิดงาน QC นี้ (ตรวจครบแล้ว)', false) + fld('o_rem', 'หมายเหตุ', inp('o_rem', ''));
+    }
+    var left = Math.max(0, j.plannedQty - j.completedQty);
+    return '<div class="row">' + fld('o_good', 'ทำได้ (ครั้งนี้)', inp('o_good', '', 'number', 'min="0" placeholder="เหลือ ' + fmt(left) + '"')) +
+      fld('o_rej', 'เสีย (ครั้งนี้)', inp('o_rej', '', 'number', 'min="0"')) + '</div>' +
+      fld('o_at', 'วันเวลาที่ได้ผลผลิต', inp('o_at', S.ctx.now, 'datetime-local')) + chk('o_close', 'ปิดงาน (เสร็จแล้ว)', false) +
+      '<div class="hint" id="o_hint">สะสมแล้ว ' + fmt(j.completedQty) + ' / ' + fmt(j.plannedQty) + '</div>' +
+      '<div class="sec-t">ปรับยอด (เฉพาะกรณีบันทึกผิดหรือตรวจนับใหม่)</div><div class="row">' + fld('o_adj', 'ปรับยอด (+/−)', inp('o_adj', '', 'number')) +
+      fld('o_reason', 'เหตุผล', inp('o_reason', '')) + '</div>' + fld('o_rem', 'หมายเหตุ', inp('o_rem', ''));
+  },
+  bind: function () {
+    var j = S.job;
+    if (j.process === 'SEW') return FORMS.receive.bind();
+    if (j.process === 'CUT' && $('o_good')) $('o_good').oninput = function () {
+      var tot = j.completedQty + num('o_good');
+      $('o_close').checked = j.plannedQty > 0 && tot >= j.plannedQty;
+      $('o_hint').textContent = 'สะสมหลังบันทึก ' + fmt(tot) + ' / ' + fmt(j.plannedQty) + (tot > j.plannedQty ? ' (เกินแผน ต้องยืนยันพร้อมเหตุผล)' : '');
+    };
+  },
+  submit: function () {
+    var j = S.job;
+    if (j.process === 'SEW') return FORMS.receive.submit();
+    if (j.process === 'QC') return { fn: 'sfgRecordOutput', payload: { jobId: j.id, sewJobId: val('o_target'), passQty: num('o_pass'), failQty: num('o_fail'), failReason: val('o_failr'), entryDate: val('o_at'), close: val('o_close'), remark: val('o_rem') } };
+    return { fn: 'sfgRecordOutput', payload: { jobId: j.id, goodQty: num('o_good'), rejectQty: num('o_rej'), adjustQty: num('o_adj'), reason: val('o_reason'), entryDate: val('o_at'), close: val('o_close'), remark: val('o_rem') } };
+  }
+};
+
+FORMS.issue = {
+  submitLabel: 'บันทึก',
+  html: function () {
+    var j = S.job, blocked = j.status === 'Blocked';
+    if (!S.tab) S.tab = 'block';
+    var h = blocked ? tabsHtml([['block', 'อัปเดตข้อมูลปัญหา'], ['resolve', '✓ แก้ปัญหาแล้ว (ปลดสถานะ)']], S.tab) : '';
+    if (blocked && S.tab === 'resolve') {
+      return h + fld('is_note', 'สรุปการแก้ไข', '<textarea id="is_note"></textarea>') + fld('is_eta', 'คาดว่าจะเสร็จ (ถ้าเปลี่ยน)', inp('is_eta', j.revised, 'datetime-local')) +
+        '<div class="hint">สถานะจะกลับเป็นสถานะก่อนติดปัญหา (วางแผนแล้ว/กำลังทำ)</div>';
+    }
+    return h + fld('is_cat', 'ประเภทปัญหา', sel('is_cat', opts(S.ctx.lists.blockReasons, '', '— เลือก —'))) +
+      fld('is_reason', 'รายละเอียดสาเหตุ', '<textarea id="is_reason">' + esc(j.blockedReason) + '</textarea>', '', true) +
+      fld('is_owner', 'ผู้รับผิดชอบแก้ปัญหา', inp('is_owner', j.issueOwner, 'text', 'list="owners"')) +
+      '<datalist id="owners">' + S.ctx.resources.map(function (r) { return opt(r.name, r.name); }).join('') + opt('Production Lead', '') + opt('ฝ่ายจัดซื้อ', '') + opt('ฝ่ายขาย', '') + '</datalist>' +
+      fld('is_action', 'แนวทางแก้ไข', '<textarea id="is_action">' + esc(j.corrective) + '</textarea>') +
+      fld('is_eta', 'คาดว่าจะเสร็จ', inp('is_eta', j.revised, 'datetime-local')) +
+      '<div class="hint">ถ้ายังไม่ระบุผู้แก้หรือแนวทาง งานจะขึ้นใน Attention Required</div>';
+  },
+  bind: function () { bindTabs(function () { renderForm(); }); },
+  submit: function () {
+    if (S.job.status === 'Blocked' && S.tab === 'resolve') return { fn: 'sfgReportIssue', payload: { jobId: S.jobId, mode: 'resolve', note: val('is_note'), eta: val('is_eta') } };
+    return { fn: 'sfgReportIssue', payload: { jobId: S.jobId, mode: 'block', category: val('is_cat'), reason: val('is_reason'), owner: val('is_owner'), action: val('is_action'), eta: val('is_eta') } };
+  }
+};
+
+FORMS.send = {
+  submitLabel: 'บันทึกส่ง',
+  html: function () {
+    var j = S.job, q = j.sq;
+    if (!S.tab) S.tab = q.awaitingRework > 0 && q.remainingToSend <= 0 ? 'REWORK_SEND' : 'SEND';
+    var h = tabsHtml([['SEND', 'ส่งเย็บ'], ['REWORK_SEND', 'ส่งแก้'], ['ADJUST_SEND', 'ปรับยอดส่ง']], S.tab);
+    if (S.tab === 'SEND') {
+      var def = Math.max(0, Math.min(j.availableInput, j.plannedQty - q.sent));
+      h += fld('sd_qty', 'จำนวนส่ง', inp('sd_qty', def || '', 'number', 'min="1"'), 'ชิ้นงานพร้อมจริง ' + fmt(j.availableInput) + ' · ยังไม่ได้ส่งตามแผน ' + fmt(Math.max(0, j.plannedQty - q.sent)), true);
+      if (j.external) h += '<div class="row">' + fld('sd_exp', 'วันคืน (คาดการณ์)', inp('sd_exp', j.expectedReturn, 'date'), 'ว่าง = +' + S.ctx.leadDays + ' วันอัตโนมัติ') +
+        fld('sd_conf', 'วันคืน (ผู้รับเย็บยืนยัน)', inp('sd_conf', j.confirmedReturn, 'date'), 'ว่าง = รอยืนยัน') + '</div>';
+    } else if (S.tab === 'REWORK_SEND') {
+      h += fld('sd_qty', 'จำนวนส่งแก้', inp('sd_qty', Math.max(0, q.awaitingRework) || '', 'number', 'min="1"'), 'ไม่ผ่าน QC รอส่งแก้ ' + fmt(Math.max(0, q.awaitingRework)) + ' ชิ้น', true);
+    } else {
+      h += fld('sd_qty', 'ปรับยอดส่ง (+/−)', inp('sd_qty', '', 'number'), 'ใช้เมื่อนับจริงไม่ตรงกับที่บันทึก', true) + fld('sd_reason', 'เหตุผล', inp('sd_reason', ''), '', true);
+    }
+    return h + fld('sd_at', 'วันเวลาที่ส่ง', inp('sd_at', S.ctx.now, 'datetime-local')) + (S.tab !== 'ADJUST_SEND' ? fld('sd_rem', 'หมายเหตุ', inp('sd_rem', '')) : '');
+  },
+  bind: function () { bindTabs(function () { renderForm(); }); },
+  submit: function () {
+    return { fn: 'sfgRecordSewingTx', payload: { jobId: S.jobId, type: S.tab, qty: num('sd_qty'), date: val('sd_at'), expectedReturn: val('sd_exp') || undefined, confirmedReturn: val('sd_conf') || undefined, reason: val('sd_reason'), remark: val('sd_rem') } };
+  }
+};
+
+FORMS.receive = {
+  submitLabel: 'บันทึกรับคืน',
+  html: function () {
+    var j = S.job, q = j.sq;
+    if (!S.tab || ['RECEIVE', 'QC', 'REWORK_RECEIVE', 'SCRAP', 'ADJUST_RECEIVE'].indexOf(S.tab) < 0) S.tab = q.pendingSew > 0 ? 'RECEIVE' : (q.awaitingQC > 0 ? 'QC' : (q.inRework > 0 ? 'REWORK_RECEIVE' : 'RECEIVE'));
+    var tabs = [['RECEIVE', 'รับคืน'], ['REWORK_RECEIVE', 'รับงานแก้คืน'], ['ADJUST_RECEIVE', 'ปรับยอด']];
+    if (j.isFinal) tabs.splice(1, 0, ['QC', 'ผลตรวจ QC']), tabs.splice(3, 0, ['SCRAP', 'ตัดเป็นของเสีย']);
+    var h = tabsHtml(tabs, S.tab), qcBox = j.isFinal ? '<div class="sec-t">ตรวจ QC ตอนรับคืน (ถ้ามี)</div><div class="row">' + fld('rc_pass', 'ผ่าน', inp('rc_pass', '', 'number', 'min="0"')) + fld('rc_fail', 'ไม่ผ่าน', inp('rc_fail', '', 'number', 'min="0"')) + '</div>' + fld('rc_failr', 'สาเหตุที่ไม่ผ่าน', inp('rc_failr', '')) : '<div class="hint">งานนี้เป็นขั้นตอนเย็บกลางทาง — ชิ้นงานที่รับคืนจะส่งต่อขั้นถัดไป</div>';
+    if (S.tab === 'RECEIVE') {
+      h += fld('rc_qty', 'จำนวนรับคืน', inp('rc_qty', Math.max(0, q.pendingSew) || '', 'number', 'min="1"'), 'ค้างที่ช่าง/ผู้รับเย็บ ' + fmt(Math.max(0, q.pendingSew)) + ' · รับคืนแล้ว ' + fmt(q.received) + '/' + fmt(j.plannedQty), true) + qcBox +
+        chk('rc_close', 'ปิดงานแม้รับคืนไม่ครบตามแผน (ต้องระบุเหตุผล)', false) + fld('rc_reason', 'เหตุผล (ถ้าปิดงานก่อนครบ)', inp('rc_reason', ''));
+    } else if (S.tab === 'QC') {
+      h += '<div class="row">' + fld('rc_pass', 'ผ่าน QC', inp('rc_pass', Math.max(0, q.awaitingQC) || '', 'number', 'min="0"')) + fld('rc_fail', 'ไม่ผ่าน QC', inp('rc_fail', '', 'number', 'min="0"')) + '</div>' +
+        '<div class="hint">รอตรวจ ' + fmt(Math.max(0, q.awaitingQC)) + ' ชิ้น · ไม่ผ่าน → ส่งแก้ได้ที่ "บันทึกส่งเย็บ > ส่งแก้"</div>' + fld('rc_failr', 'สาเหตุที่ไม่ผ่าน', inp('rc_failr', ''));
+    } else if (S.tab === 'REWORK_RECEIVE') {
+      h += fld('rc_qty', 'จำนวนรับงานแก้คืน', inp('rc_qty', Math.max(0, q.inRework) || '', 'number', 'min="1"'), 'กำลังแก้อยู่กับช่าง ' + fmt(Math.max(0, q.inRework)), true) + qcBox;
+    } else if (S.tab === 'SCRAP') {
+      h += fld('rc_qty', 'จำนวนตัดเป็นของเสีย', inp('rc_qty', '', 'number', 'min="1"'), 'ไม่ผ่าน QC รอตัดสินใจ ' + fmt(Math.max(0, q.awaitingRework)), true) + fld('rc_reason', 'เหตุผล', inp('rc_reason', ''), 'ของเสียต้องผลิตทดแทน (สร้างงานตัดเพิ่ม)', true);
+    } else {
+      h += fld('rc_qty', 'ปรับยอดรับคืน (+/−)', inp('rc_qty', '', 'number'), '', true) + fld('rc_reason', 'เหตุผล', inp('rc_reason', ''), '', true);
+    }
+    return h + fld('rc_at', 'วันเวลาที่รับ', inp('rc_at', S.ctx.now, 'datetime-local')) + fld('rc_rem', 'หมายเหตุ', inp('rc_rem', ''));
+  },
+  bind: function () { bindTabs(function () { renderForm(); }); },
+  submit: function () {
+    var p = { jobId: S.jobId, type: S.tab, qty: num('rc_qty'), qcPass: num('rc_pass'), qcFail: num('rc_fail'), failReason: val('rc_failr'), date: val('rc_at'), remark: val('rc_rem'), reason: val('rc_reason'), close: val('rc_close') === true };
+    return { fn: 'sfgRecordSewingTx', payload: p };
+  }
+};
+
+function resOptions(process, cur, allowBlank) {
+  var cap = S.ctx.resources.filter(function (r) { return r.active && r.processes.indexOf(process) >= 0; });
+  var other = S.ctx.resources.filter(function (r) { return cap.indexOf(r) < 0 && r.active; });
+  var lab = function (r) { return r.name + ' (' + r.id + ')' + (r.external ? ' · ภายนอก' : ''); };
+  return (allowBlank ? opt('', '— ยังไม่กำหนด —', !cur) : '') + '<optgroup label="ทำขั้นตอนนี้ได้">' + cap.map(function (r) { return opt(r.id, lab(r), r.id === cur); }).join('') + '</optgroup>' +
+    (other.length ? '<optgroup label="อื่น ๆ">' + other.map(function (r) { return opt(r.id, lab(r), r.id === cur); }).join('') + '</optgroup>' : '');
+}
+function resById(id) { return S.ctx.resources.filter(function (r) { return r.id === id; })[0]; }
+
+FORMS.reschedule = {
+  submitLabel: 'บันทึกเลื่อนแผน',
+  html: function () {
+    var j = S.job, h = '';
+    h += fld('rs_res', 'ผู้รับผิดชอบ', sel('rs_res', resOptions(j.process, j.resId, true)));
+    var ext = j.external;
+    if (ext) {
+      h += fld('rs_s', 'วันที่วางแผนส่งเย็บ', inp('rs_s', onlyDate(j.plannedStart), 'date')) + '<div class="row">' +
+        fld('rs_exp', 'วันคืน (คาดการณ์)', inp('rs_exp', j.expectedReturn, 'date')) + fld('rs_conf', 'วันคืน (ผู้รับเย็บยืนยัน)', inp('rs_conf', j.confirmedReturn, 'date'), 'ว่าง = รอยืนยัน') + '</div>';
+    } else {
+      h += '<div class="row">' + fld('rs_s', 'เริ่มใหม่', inp('rs_s', j.plannedStart, 'datetime-local'), '', true) + fld('rs_e', 'จบใหม่', inp('rs_e', j.plannedEnd, 'datetime-local'), '', true) + '</div>' +
+        '<button class="btn sec small" id="rs_keep">↔ คงระยะเวลาเดิมตามเวลาเริ่มใหม่</button> <button class="btn sec small" id="rs_std">⏱ คำนวณจากเวลามาตรฐาน</button><div class="hint" id="rs_hint"></div>';
+    }
+    return h + fld('rs_reason', 'เหตุผลการเลื่อนแผน', '<textarea id="rs_reason"></textarea>', 'แผนเดิมถูกเก็บใน DB_PlanHistory · เวลาจริงไม่ถูกแก้', true);
+  },
+  bind: function () {
+    var j = S.job;
+    if ($('rs_keep')) $('rs_keep').onclick = function () {
+      var a = Date.parse(j.plannedStart), b = Date.parse(j.plannedEnd), s = Date.parse(val('rs_s'));
+      if (!isFinite(a) || !isFinite(b) || !isFinite(s)) return;
+      var e = new Date(s + (b - a)), pad = function (n) { return ('0' + n).slice(-2); };
+      $('rs_e').value = e.getFullYear() + '-' + pad(e.getMonth() + 1) + '-' + pad(e.getDate()) + 'T' + pad(e.getHours()) + ':' + pad(e.getMinutes());
+      $('rs_hint').textContent = 'เลื่อนทั้งช่วงตามเวลานาฬิกา — ตรวจสอบช่วงพัก/วันหยุดอีกครั้ง หรือใช้ปุ่มคำนวณจากเวลามาตรฐาน';
+    };
+    if ($('rs_std')) $('rs_std').onclick = function () {
+      call('sfgSuggestEnd', { resId: val('rs_res'), start: val('rs_s'), qty: j.plannedQty, batchId: j.batchId, process: j.process }).then(function (r) {
+        if (!r.ok) { $('rs_hint').textContent = r.message; return; }
+        $('rs_e').value = r.end; $('rs_hint').textContent = 'ใช้เวลา ' + r.minutes + ' นาที (' + r.source + ')';
+      });
+    };
+  },
+  submit: function () {
+    var j = S.job;
+    if (j.external) return { fn: 'sfgReschedule', payload: { jobId: j.id, newResId: val('rs_res'), newStart: val('rs_s'), expectedReturn: val('rs_exp'), confirmedReturn: val('rs_conf'), reason: val('rs_reason') } };
+    return { fn: 'sfgReschedule', payload: { jobId: j.id, newResId: val('rs_res'), newStart: val('rs_s'), newEnd: val('rs_e'), reason: val('rs_reason') } };
+  }
+};
+
+FORMS.returnPlan = {
+  submitLabel: 'บันทึกวันนัดรับคืน',
+  html: function () {
+    var j = S.job;
+    if (!S.inst) S.inst = j.installments.length ? j.installments.map(function (x) { return { date: x.date, qty: x.qty, confirmed: x.confirmed }; }) : [{ date: j.confirmedReturn || j.expectedReturn, qty: j.plannedQty, confirmed: !!j.confirmedReturn }];
+    var rows = S.inst.map(function (x, i) {
+      return '<div class="line-card"><button class="x" data-rm="' + i + '">ลบ</button><h4>งวดที่ ' + (i + 1) + '</h4><div class="row">' +
+        fld('ip_d' + i, 'วันนัดรับคืน', inp('ip_d' + i, x.date, 'date')) + fld('ip_q' + i, 'จำนวน', inp('ip_q' + i, x.qty, 'number', 'min="1"')) + '</div>' +
+        chk('ip_c' + i, 'ผู้รับเย็บยืนยันวันนี้แล้ว', x.confirmed) + '</div>';
+    }).join('');
+    return '<div class="row">' + fld('rp_exp', 'วันคืน (คาดการณ์ฝั่ง SFG)', inp('rp_exp', j.expectedReturn, 'date')) + fld('rp_conf', 'วันคืน (ผู้รับเย็บยืนยัน)', inp('rp_conf', j.confirmedReturn, 'date'), 'ว่าง = รอยืนยัน') + '</div>' +
+      '<div class="sec-t">แผนรับคืนรายงวด</div>' + rows + '<button class="btn sec small" id="ip_add">+ เพิ่มงวด</button>' + fld('rp_reason', 'หมายเหตุ/เหตุผลการเปลี่ยน', inp('rp_reason', ''));
+  },
+  read: function () { S.inst = S.inst.map(function (x, i) { return { date: val('ip_d' + i), qty: num('ip_q' + i), confirmed: val('ip_c' + i) === true }; }); },
+  bind: function () {
+    $('ip_add').onclick = function () { FORMS.returnPlan.read(); S.inst.push({ date: '', qty: '', confirmed: false }); renderForm(); };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) { b.onclick = function () { FORMS.returnPlan.read(); S.inst.splice(+b.getAttribute('data-rm'), 1); renderForm(); }; });
+  },
+  submit: function () {
+    FORMS.returnPlan.read();
+    return { fn: 'sfgSetReturnPlan', payload: { jobId: S.jobId, expectedReturn: val('rp_exp'), confirmedReturn: val('rp_conf'), installments: S.inst, reason: val('rp_reason') } };
+  },
+  afterSave: function () { S.inst = null; loadJob(S.jobId, true); }
+};
+
+FORMS.cancel = {
+  submitLabel: 'ยกเลิกงาน',
+  html: function () {
+    return fld('cn_reason', 'เหตุผลการยกเลิก', '<textarea id="cn_reason"></textarea>', '', true) + chk('cn_ok', 'ยืนยันยกเลิกงานนี้ (ยังดูประวัติได้ แต่ไม่นับในภาระงาน)', false);
+  },
+  submit: function () {
+    if (val('cn_ok') !== true) throw new Error('กรุณาติ๊กยืนยันการยกเลิก');
+    return { fn: 'sfgCancelJob', payload: { jobId: S.jobId, reason: val('cn_reason') } };
+  }
+};
+
+FORMS.void = {
+  submitLabel: 'ยกเลิกรายการ',
+  html: function () {
+    var e = S.job.entries;
+    if (!e.length) return '<div class="hint">งานนี้ยังไม่มีรายการบันทึกยอด</div>';
+    return '<label>เลือกรายการที่บันทึกผิด (10 รายการล่าสุด)</label>' + e.map(function (x, i) {
+      return '<label class="check"><input type="radio" name="vd" value="' + esc(x.id) + '"' + (i === 0 ? ' checked' : '') + '> ' + esc(x.id + ' · ' + x.when + ' · ' + x.type + ' ' + fmt(x.qty)) + '</label>';
+    }).join('') + fld('vd_reason', 'เหตุผล', inp('vd_reason', ''), 'ระบบจะไม่ยอมยกเลิกถ้าทำให้ยอดปลายทางติดลบ (ให้ยกเลิกรายการที่เกิดทีหลังก่อน)', true);
+  },
+  submit: function () {
+    var r = document.querySelector('input[name="vd"]:checked');
+    if (!r) throw new Error('กรุณาเลือกรายการ');
+    return { fn: 'sfgVoidEntry', payload: { entryId: r.value, reason: val('vd_reason') } };
+  }
+};
+</script>
+<script>
+/* ======================= ฟอร์มสร้าง/ตั้งค่า ======================= */
+
+var MAT = [{ v: 'Ready', l: 'พร้อม (Ready)' }, { v: 'Partial', l: 'พร้อมบางส่วน (Partial)' }, { v: 'Waiting', l: 'ยังไม่พร้อม (Waiting)' }];
+var PRIO = [{ v: 'Low', l: 'ต่ำ (Low)' }, { v: 'Normal', l: 'ปกติ (Normal)' }, { v: 'High', l: 'สูง (High)' }, { v: 'Urgent', l: 'ด่วนมาก (Urgent)' }];
+
+function blankLine() { return { product: '', productType: '', fabricType: '', spec: '', size: '', qty: '', unit: S.ctx.lists.units[0] || 'ชิ้น', material: 'Ready', materialEta: '', batchSizes: '', notes: '' }; }
+
+FORMS.order = {
+  submitLabel: 'สร้างใบสั่งผลิต',
+  html: function () {
+    var L = S.ctx.lists;
+    if (!S.lines) S.lines = [blankLine()];
+    var h = '<div class="row3">' + fld('od_pdn', 'เลข PDN', inp('od_pdn', ''), 'ว่าง = ระบบออกเลขให้') +
+      fld('od_cust', 'ลูกค้า', inp('od_cust', '', 'text', 'list="custs"'), '', true) + fld('od_so', 'อ้างอิงใบสั่งขาย', inp('od_so', '')) + '</div>' +
+      '<datalist id="custs">' + L.customers.map(function (c) { return opt(c, ''); }).join('') + '</datalist>' +
+      '<div class="row3">' + fld('od_date', 'วันที่สั่งผลิต', inp('od_date', S.ctx.today, 'date')) + fld('od_due', 'กำหนดส่งลูกค้า', inp('od_due', '', 'date'), '', true) +
+      fld('od_prio', 'ความเร่งด่วน', sel('od_prio', opts(PRIO, 'Normal'))) + '</div>' + fld('od_rem', 'หมายเหตุ', inp('od_rem', '')) +
+      '<div class="sec-t">รายการสินค้า</div><div id="od_lines">' + S.lines.map(function (l, i) { return FORMS.order.lineHtml(l, i); }).join('') + '</div>' +
+      '<button class="btn sec small" id="od_add">+ เพิ่มรายการสินค้า</button>';
+    return h;
+  },
+  lineHtml: function (l, i) {
+    var L = S.ctx.lists, p = 'ln' + i + '_';
+    return '<div class="line-card">' + (S.lines.length > 1 ? '<button class="x" data-del="' + i + '">ลบ</button>' : '') + '<h4>รายการที่ ' + (i + 1) + '</h4>' +
+      '<div class="row4">' + fld(p + 'product', 'สินค้า', inp(p + 'product', l.product, 'text', 'placeholder="เช่น Napkin 50x50 cm"'), '', true) +
+      fld(p + 'productType', 'ประเภทสินค้า', sel(p + 'productType', opts(L.productTypes, l.productType, '— เลือก —')), 'ใช้หาเวลามาตรฐาน') +
+      fld(p + 'fabricType', 'ชนิดผ้า', sel(p + 'fabricType', opts(L.fabricTypes, l.fabricType, '— เลือก —'))) + fld(p + 'spec', 'สเปก', inp(p + 'spec', l.spec)) +
+      fld(p + 'size', 'ขนาด', inp(p + 'size', l.size)) + fld(p + 'qty', 'จำนวน', inp(p + 'qty', l.qty, 'number', 'min="1"'), '', true) +
+      fld(p + 'unit', 'หน่วย', sel(p + 'unit', opts(L.units, l.unit))) + fld(p + 'material', 'วัตถุดิบ', sel(p + 'material', opts(MAT, l.material))) +
+      fld(p + 'materialEta', 'วันที่วัตถุดิบพร้อม', inp(p + 'materialEta', l.materialEta, 'date')) +
+      fld(p + 'batchSizes', 'แบ่งล็อต (จำนวนคั่นด้วย ,)', inp(p + 'batchSizes', l.batchSizes, 'text', 'placeholder="เช่น 300,300"'), 'ว่าง = 1 ล็อตเท่าจำนวนทั้งหมด') +
+      fld(p + 'notes', 'หมายเหตุการผลิต', inp(p + 'notes', l.notes)) + '</div></div>';
+  },
+  read: function () {
+    S.lines = S.lines.map(function (l, i) {
+      var p = 'ln' + i + '_', o = {};
+      ['product', 'productType', 'fabricType', 'spec', 'size', 'qty', 'unit', 'material', 'materialEta', 'batchSizes', 'notes'].forEach(function (k) { o[k] = val(p + k); });
+      return o;
+    });
+  },
+  bind: function () {
+    $('od_add').onclick = function () { FORMS.order.read(); S.lines.push(blankLine()); $('od_lines').innerHTML = S.lines.map(FORMS.order.lineHtml).join(''); FORMS.order.bindDel(); };
+    FORMS.order.bindDel();
+  },
+  bindDel: function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
+      b.onclick = function () { FORMS.order.read(); S.lines.splice(+b.getAttribute('data-del'), 1); $('od_lines').innerHTML = S.lines.map(FORMS.order.lineHtml).join(''); FORMS.order.bindDel(); };
+    });
+  },
+  submit: function () {
+    FORMS.order.read();
+    if (!val('od_cust')) throw new Error('กรุณากรอกชื่อลูกค้า');
+    if (!val('od_due')) throw new Error('กรุณากรอกกำหนดส่งลูกค้า');
+    return { fn: 'sfgCreateOrder', payload: { pdnId: val('od_pdn'), customer: val('od_cust'), soRef: val('od_so'), orderDate: val('od_date'), dueDate: val('od_due'), priority: val('od_prio'), remark: val('od_rem'), lines: S.lines } };
+  },
+  afterSave: function () { S.lines = null; var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+FORMS.orderEdit = {
+  submitLabel: 'บันทึกการแก้ไข',
+  html: function () {
+    var os = S.ctx.orders;
+    var cur = S.oe || (os[0] && os[0].id) || '';
+    var o = os.filter(function (x) { return x.id === cur; })[0];
+    var h = fld('oe_pdn', 'ใบสั่งผลิต', sel('oe_pdn', os.map(function (x) { return opt(x.id, x.id + ' · ' + x.customer, x.id === cur); }).join('')));
+    if (!o) return h + '<div class="hint">ไม่มีใบสั่งผลิตที่เปิดอยู่</div>';
+    h += '<div class="row3">' + fld('oe_cust', 'ลูกค้า', inp('oe_cust', o.customer)) + fld('oe_so', 'อ้างอิงใบสั่งขาย', inp('oe_so', o.soRef)) + fld('oe_due', 'กำหนดส่งลูกค้า', inp('oe_due', o.due, 'date')) + '</div>' +
+      '<div class="row3">' + fld('oe_prio', 'ความเร่งด่วน', sel('oe_prio', opts(PRIO, o.priority))) +
+      fld('oe_status', 'สถานะใบสั่งผลิต', sel('oe_status', opts([{ v: 'Open', l: 'กำลังผลิต (Open)' }, { v: 'On Hold', l: 'พักไว้ (On Hold)' }, { v: 'Delivered', l: 'ส่งแล้ว (Delivered)' }, { v: 'Cancelled', l: 'ยกเลิก (Cancelled)' }], o.status))) +
+      fld('oe_rem', 'หมายเหตุ', inp('oe_rem', o.remark)) + '</div><div class="sec-t">รายการสินค้า / วัตถุดิบ</div>' +
+      o.lines.map(function (l, i) {
+        return '<div class="line-card"><h4>' + esc(l.id + ' · ' + l.product) + '</h4><div class="row4">' + fld('oel_q' + i, 'จำนวนสั่ง', inp('oel_q' + i, l.qty, 'number')) +
+          fld('oel_m' + i, 'วัตถุดิบ', sel('oel_m' + i, opts(MAT, l.material))) + fld('oel_e' + i, 'วันที่วัตถุดิบพร้อม', inp('oel_e' + i, l.materialEta, 'date')) +
+          fld('oel_n' + i, 'หมายเหตุการผลิต', inp('oel_n' + i, l.notes)) + '</div></div>';
+      }).join('') + fld('oe_reason', 'เหตุผล', '<textarea id="oe_reason"></textarea>', 'จำเป็นเมื่อเปลี่ยนกำหนดส่ง สถานะ หรือจำนวนสั่ง');
+    return h;
+  },
+  bind: function () { $('oe_pdn').onchange = function () { S.oe = val('oe_pdn'); renderForm(); }; },
+  submit: function () {
+    var o = S.ctx.orders.filter(function (x) { return x.id === val('oe_pdn'); })[0];
+    if (!o) throw new Error('กรุณาเลือกใบสั่งผลิต');
+    return { fn: 'sfgUpdateOrder', payload: { pdnId: o.id, customer: val('oe_cust'), soRef: val('oe_so'), dueDate: val('oe_due'), priority: val('oe_prio'), status: val('oe_status'), remark: val('oe_rem'), reason: val('oe_reason'),
+      lines: o.lines.map(function (l, i) { return { lineId: l.id, qty: num('oel_q' + i), material: val('oel_m' + i), materialEta: val('oel_e' + i), notes: val('oel_n' + i) }; }) } };
+  },
+  afterSave: function () { var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+function orderLinePickers(prefix, st) {
+  var os = S.ctx.orders, o = os.filter(function (x) { return x.id === st.pdn; })[0] || os[0];
+  if (o) st.pdn = o.id;
+  var lines = o ? o.lines : [], l = lines.filter(function (x) { return x.id === st.line; })[0] || lines[0];
+  if (l) st.line = l.id;
+  return { o: o, l: l, html: '<div class="row">' + fld(prefix + 'pdn', 'ใบสั่งผลิต', sel(prefix + 'pdn', os.map(function (x) { return opt(x.id, x.id + ' · ' + x.customer, o && x.id === o.id); }).join(''))) +
+    fld(prefix + 'line', 'รายการสินค้า', sel(prefix + 'line', lines.map(function (x) { return opt(x.id, x.id.replace((o ? o.id : '') + '-', '') + ' · ' + x.product + ' ×' + fmt(x.qty), l && x.id === l.id); }).join(''))) + '</div>' };
+}
+
+FORMS.batch = {
+  submitLabel: 'เพิ่มล็อต',
+  html: function () {
+    S.bf = S.bf || {};
+    var p = orderLinePickers('bt_', S.bf);
+    if (!p.l) return p.html + '<div class="hint">ไม่มีใบสั่งผลิตที่เปิดอยู่</div>';
+    return p.html + '<div class="card">ล็อตเดิม: ' + (p.l.batches.map(function (b) { return esc(b.id.replace(p.o.id + '-', '')) + ' (' + fmt(b.qty) + ')'; }).join(', ') || '–') +
+      '<br>ยังไม่แบ่งล็อต: <b>' + fmt(p.l.unbatched) + '</b> ' + esc(p.l.unit) + '</div>' +
+      fld('bt_sizes', 'จำนวนของล็อตใหม่ (คั่นด้วย ,)', inp('bt_sizes', p.l.unbatched || '', 'text', 'placeholder="เช่น 200,100"'), '', true) + fld('bt_note', 'หมายเหตุ', inp('bt_note', ''));
+  },
+  bind: function () {
+    $('bt_pdn').onchange = function () { S.bf.pdn = val('bt_pdn'); S.bf.line = ''; renderForm(); };
+    $('bt_line').onchange = function () { S.bf.line = val('bt_line'); renderForm(); };
+  },
+  submit: function () { return { fn: 'sfgAddBatches', payload: { lineId: S.bf.line, sizes: val('bt_sizes'), note: val('bt_note') } }; },
+  afterSave: function () { var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+function blankAsg() { return { res: '', qty: '', start: todayAt('08:30'), end: '', min: '', send: S.ctx.today, exp: '', conf: '' }; }
+
+FORMS.job = {
+  submitLabel: 'สร้างงาน',
+  html: function () {
+    var jf = S.jf = S.jf || { process: 'CUT', rows: [blankAsg()], est: false };
+    var p = orderLinePickers('jb_', jf);
+    if (!p.l) return p.html + '<div class="hint">ไม่มีใบสั่งผลิตที่เปิดอยู่ — สร้างที่เมนู เพิ่มใบสั่งผลิต</div>';
+    var bs = p.l.batches, b = bs.filter(function (x) { return x.id === jf.batch; })[0] || bs[0];
+    jf.batch = b ? b.id : '';
+    var h = p.html + fld('jb_batch', 'ล็อต (Batch)', sel('jb_batch', bs.map(function (x) { return opt(x.id, x.id.replace(p.o.id + '-', '') + ' · ' + fmt(x.qty) + ' ชิ้น · จัดสรร ตัด ' + fmt(x.cutPlanned) + ' / เย็บ ' + fmt(x.sewPlanned) + ' / QC ' + fmt(x.qcPlanned), b && x.id === b.id); }).join('') || opt('', 'ยังไม่มีล็อต — แบ่ง Batch ก่อน')));
+    if (!b) return h;
+    h += tabsHtml([['CUT', '✂ ตัด'], ['SEW', '🧵 เย็บ'], ['QC', '🔍 QC']], jf.process);
+    var used = jf.process === 'CUT' ? b.cutPlanned : jf.process === 'SEW' ? b.sewPlanned : b.qcPlanned;
+    var left = Math.max(0, b.qty - used);
+    h += '<div class="card">ล็อต ' + fmt(b.qty) + ' · จัดสรร' + ({ CUT: 'ตัด', SEW: 'เย็บ', QC: 'QC' })[jf.process] + 'แล้ว ' + fmt(used) + ' · <b>คงเหลือให้จัดสรร ' + fmt(left) + '</b>' +
+      (jf.process === 'SEW' ? ' · ตัดได้แล้ว ' + fmt(b.cutGood) + ' (พร้อมส่งเย็บ ' + fmt(b.cutAvailable) + ')' : '') + (p.l.material !== 'Ready' && jf.process === 'CUT' ? '<br><span style="color:#B45309">⚠ วัตถุดิบ: ' + esc(p.l.material) + (p.l.materialEta ? ' (คาดพร้อม ' + fmtD(p.l.materialEta) + ')' : '') + '</span>' : '') + '</div>';
+    if (jf.process === 'SEW') h += fld('jb_step', 'ขั้นตอนเย็บ', sel('jb_step', opts(S.ctx.lists.steps, jf.step || S.ctx.lists.steps[0])), 'ถ้าแยกหลายขั้นตอนให้ส่งต่อคนละคน ให้สร้างทีละขั้น แล้วเลือก "งานก่อนหน้า"');
+    if (jf.process !== 'CUT') {
+      var preds = S.ctx.jobs.filter(function (x) { return x.batchId === b.id && x.process === 'SEW' && x.status !== 'Cancelled'; });
+      h += fld('jb_pred', 'งานก่อนหน้า (Predecessor)', sel('jb_pred', opts(preds.map(function (x) { return { v: x.id, l: x.label }; }), jf.pred || '', jf.process === 'SEW' ? '— ขั้นแรก: รับชิ้นงานจากการตัดของล็อต —' : '— ไม่ระบุ —')));
+    }
+    if (!jf.rows[0].qty && left > 0 && jf.rows.length === 1) jf.rows[0].qty = left;
+    h += '<div class="sec-t">กำหนดช่าง / ผู้รับเย็บ และเวลา (แบ่งได้หลายคน)</div>' + jf.rows.map(function (r, i) { return FORMS.job.rowHtml(r, i); }).join('') +
+      '<button class="btn sec small" id="jb_addrow">+ แบ่งให้ช่างเพิ่ม</button>' + chk('jb_est', 'เวลาที่ใช้เป็นค่าประมาณของผู้วางแผน (ยังไม่มีเวลามาตรฐาน)', jf.est) +
+      fld('jb_note', 'หมายเหตุงาน', inp('jb_note', jf.note || ''));
+    return h;
+  },
+  rowHtml: function (r, i) {
+    var jf = S.jf, res = resById(r.res), ext = res && res.external, p = 'ja' + i + '_';
+    var h = '<div class="line-card">' + (jf.rows.length > 1 ? '<button class="x" data-rmrow="' + i + '">ลบ</button>' : '') + '<h4>ผู้รับผิดชอบที่ ' + (i + 1) + '</h4><div class="row4">' +
+      fld(p + 'res', 'ช่าง / ทีม / ผู้รับเย็บ', sel(p + 'res', resOptions(jf.process, r.res, true))) + fld(p + 'qty', 'จำนวน', inp(p + 'qty', r.qty, 'number', 'min="1"'), '', true);
+    if (ext) {
+      h += fld(p + 'send', 'วันที่วางแผนส่งเย็บ', inp(p + 'send', r.send, 'date'), '', true) + fld(p + 'exp', 'วันคืน (คาดการณ์)', inp(p + 'exp', r.exp, 'date'), 'ว่าง = +' + S.ctx.leadDays + ' วัน') +
+        fld(p + 'conf', 'วันคืน (ผู้รับเย็บยืนยัน)', inp(p + 'conf', r.conf, 'date'), 'ว่าง = รอยืนยัน') + '</div><div class="hint">ระบบไม่สมมติเวลาว่างรายชั่วโมงของผู้รับเย็บภายนอก</div></div>';
+    } else {
+      h += fld(p + 'start', 'เริ่ม', inp(p + 'start', r.start, 'datetime-local'), '', true) + fld(p + 'end', 'สิ้นสุด', inp(p + 'end', r.end, 'datetime-local'), '', true) + '</div>' +
+        '<div class="inline">' + fld(p + 'min', 'เวลาประมาณ (นาที) — ว่าง = ใช้เวลามาตรฐาน', inp(p + 'min', r.min, 'number', 'min="1"')) +
+        '<button class="btn sec small" data-calc="' + i + '">⏱ คำนวณเวลาสิ้นสุด</button></div><div class="hint" id="' + p + 'hint"></div></div>';
+    }
+    return h;
+  },
+  read: function () {
+    var jf = S.jf;
+    if (!jf || !$('jb_batch')) return;
+    jf.batch = val('jb_batch'); jf.step = val('jb_step'); jf.pred = val('jb_pred'); jf.note = val('jb_note'); jf.est = val('jb_est') === true;
+    jf.rows = jf.rows.map(function (r, i) {
+      var p = 'ja' + i + '_', o = {};
+      ['res', 'qty', 'start', 'end', 'min', 'send', 'exp', 'conf'].forEach(function (k) { o[k] = $(p + k) ? val(p + k) : r[k]; });
+      return o;
+    });
+  },
+  bind: function () {
+    var jf = S.jf;
+    if (!$('jb_pdn')) return;
+    $('jb_pdn').onchange = function () { FORMS.job.read(); jf.pdn = val('jb_pdn'); jf.line = ''; jf.batch = ''; jf.rows = [blankAsg()]; renderForm(); };
+    $('jb_line').onchange = function () { FORMS.job.read(); jf.line = val('jb_line'); jf.batch = ''; jf.rows = [blankAsg()]; renderForm(); };
+    if (!$('jb_batch')) return;
+    $('jb_batch').onchange = function () { FORMS.job.read(); jf.rows = [blankAsg()]; renderForm(); };
+    bindTabs(function (t) { FORMS.job.read(); jf.process = t; jf.pred = ''; jf.rows = [blankAsg()]; renderForm(); });
+    if (!$('jb_addrow')) return;
+    $('jb_addrow').onclick = function () { FORMS.job.read(); var a = blankAsg(); a.qty = ''; jf.rows.push(a); renderForm(); };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rmrow]'), function (b) { b.onclick = function () { FORMS.job.read(); jf.rows.splice(+b.getAttribute('data-rmrow'), 1); renderForm(); }; });
+    jf.rows.forEach(function (r, i) {
+      var el = $('ja' + i + '_res');
+      if (el) el.onchange = function () { FORMS.job.read(); renderForm(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-calc]'), function (b) {
+      b.onclick = function () {
+        var i = +b.getAttribute('data-calc'), p = 'ja' + i + '_';
+        $(p + 'hint').innerHTML = '<span class="spinner"></span> กำลังคำนวณ…';
+        call('sfgSuggestEnd', { resId: val(p + 'res'), start: val(p + 'start'), qty: num(p + 'qty'), batchId: val('jb_batch'), process: jf.process, minutes: num(p + 'min') }).then(function (r) {
+          if (!r.ok) { $(p + 'hint').textContent = r.message; return; }
+          $(p + 'end').value = r.end;
+          $(p + 'hint').textContent = 'ใช้เวลา ' + r.minutes + ' นาที · ' + r.source + ' · คิดตามเวลาทำงานของช่าง (ข้ามพัก/วันหยุด)';
+          if (r.isEstimate) $('jb_est').checked = true;
+        });
+      };
+    });
+  },
+  submit: function () {
+    FORMS.job.read();
+    var jf = S.jf;
+    if (!jf.batch) throw new Error('กรุณาเลือกล็อต');
+    return { fn: 'sfgCreateJobs', payload: { batchId: jf.batch, process: jf.process, step: jf.step, predId: jf.pred, note: jf.note, timeEstimate: jf.est,
+      assignments: jf.rows.map(function (r) {
+        var res = resById(r.res), ext = res && res.external;
+        return ext ? { resId: r.res, qty: r.qty, start: r.send, expectedReturn: r.exp, confirmedReturn: r.conf } : { resId: r.res, qty: r.qty, start: r.start, end: r.end };
+      }) } };
+  },
+  afterSave: function () { S.jf.rows = [blankAsg()]; var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+FORMS.resource = {
+  submitLabel: 'เพิ่มทรัพยากร',
+  html: function () {
+    var L = S.ctx.lists;
+    return fld('rs_name', 'ชื่อที่แสดงในตาราง', inp('rs_name', ''), '', true) +
+      '<div class="row">' + fld('rs_ie', 'ภายใน/ภายนอก', sel('rs_ie', opts([{ v: 'Internal', l: 'ภายใน (Internal)' }, { v: 'External', l: 'ผู้รับเย็บภายนอก (External)' }], 'Internal'))) +
+      fld('rs_type', 'ประเภท', sel('rs_type', opts(L.resourceTypes, '', '— อัตโนมัติ —'))) + '</div>' +
+      '<label>ขั้นตอนที่ทำได้</label>' + chk('rs_cut', '✂ ตัด (CUT)', false) + chk('rs_sew', '🧵 เย็บ (SEW)', false) + chk('rs_qc', '🔍 QC', false) +
+      '<div class="hint">คนเดียวทำได้หลายขั้นตอน ระบบจะตรวจเวลาซ้อนข้ามขั้นตอนให้ · ผู้รับเย็บภายนอก = เย็บเท่านั้น</div>' +
+      '<div class="row">' + fld('rs_cal', 'ปฏิทินทำงาน', sel('rs_cal', opts(S.ctx.calendars, '', '— ค่าเริ่มต้น —'))) + fld('rs_order', 'ลำดับคอลัมน์', inp('rs_order', '', 'number')) + '</div>' +
+      fld('rs_contact', 'ผู้ติดต่อ/เบอร์โทร', inp('rs_contact', '')) + fld('rs_id', 'รหัส (ว่าง = ระบบออกให้)', inp('rs_id', ''));
+  },
+  submit: function () {
+    var procs = []; if (val('rs_cut') === true) procs.push('CUT'); if (val('rs_sew') === true) procs.push('SEW'); if (val('rs_qc') === true) procs.push('QC');
+    return { fn: 'sfgAddResource', payload: { name: val('rs_name'), internalExternal: val('rs_ie'), resourceType: val('rs_type'), processes: procs, calendar: val('rs_cal'), displayOrder: num('rs_order'), contact: val('rs_contact'), resourceId: val('rs_id') } };
+  },
+  afterSave: function () { var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+FORMS.availability = {
+  submitLabel: 'บันทึก',
+  html: function () {
+    var rs = [{ v: 'ALL', l: 'ทั้งบริษัท (ALL)' }].concat(S.ctx.resources.filter(function (r) { return !r.external; }).map(function (r) { return { v: r.id, l: r.name + ' (' + r.id + ')' }; }));
+    return fld('av_res', 'ใคร', sel('av_res', opts(rs, 'ALL'))) +
+      fld('av_type', 'ประเภท', sel('av_type', opts([{ v: 'LEAVE', l: 'ลา (LEAVE)' }, { v: 'HOLIDAY', l: 'วันหยุด (HOLIDAY)' }, { v: 'UNAVAILABLE', l: 'ไม่พร้อมทำงาน เช่น อบรม/เครื่องเสีย (UNAVAILABLE)' }, { v: 'OVERTIME', l: 'ทำงานล่วงเวลา (OVERTIME)' }], 'LEAVE'))) +
+      '<div class="row">' + fld('av_from', 'ตั้งแต่วันที่', inp('av_from', S.ctx.today, 'date'), '', true) + fld('av_to', 'ถึงวันที่', inp('av_to', '', 'date'), 'ว่าง = วันเดียว') + '</div>' +
+      '<div class="row">' + fld('av_tf', 'เวลาเริ่ม', inp('av_tf', '', 'time'), 'ว่าง = ทั้งวัน') + fld('av_tt', 'เวลาสิ้นสุด', inp('av_tt', '', 'time')) + '</div>' +
+      fld('av_reason', 'เหตุผล', inp('av_reason', '')) + '<div class="hint">OT ต้องระบุเวลา · ระบบจะเตือนถ้ามีงานในช่วงนี้</div>';
+  },
+  submit: function () { return { fn: 'sfgAddAvailability', payload: { resId: val('av_res'), type: val('av_type'), dateFrom: val('av_from'), dateTo: val('av_to'), timeFrom: val('av_tf'), timeTo: val('av_tt'), reason: val('av_reason') } }; },
+  afterSave: function () { var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+FORMS.settings = {
+  submitLabel: 'บันทึกค่าตั้ง',
+  html: function () {
+    var s = S.ctx.settings, c = S.ctx.stdCalendar || { days: [1, 2, 3, 4, 5], start: '08:30', end: '17:30', breakStart: '12:00', breakEnd: '13:00' };
+    var dayN = ['', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'], days = '';
+    for (var d = 1; d <= 7; d++) days += '<label class="check" style="display:inline-flex;margin-right:10px"><input type="checkbox" id="sd' + d + '"' + (c.days.indexOf(d) >= 0 ? ' checked' : '') + '> ' + dayN[d] + '</label>';
+    var n = function (k, label, hint) { return fld('st_' + k, label, inp('st_' + k, s[k], 'text'), hint); };
+    return '<div class="msg info">ค่าตั้งต้นเหล่านี้ใช้สำหรับทดลอง ยังไม่ใช่การยืนยันปฏิทินจริงของบริษัท</div>' +
+      '<div class="sec-t">ปฏิทินทำงานมาตรฐาน (' + esc(s.DEFAULT_CALENDAR || 'STD') + ')</div><div>' + days + '</div>' +
+      '<div class="row4">' + fld('sc_s', 'เริ่มงาน', inp('sc_s', c.start, 'time')) + fld('sc_e', 'เลิกงาน', inp('sc_e', c.end, 'time')) + fld('sc_bs', 'เริ่มพัก', inp('sc_bs', c.breakStart, 'time')) + fld('sc_be', 'สิ้นสุดพัก', inp('sc_be', c.breakEnd, 'time')) + '</div>' +
+      '<div class="sec-t">การแสดงผล</div><div class="row4">' + fld('st_SLOT_MINUTES', 'ช่วงเวลาตาราง (นาที)', sel('st_SLOT_MINUTES', opts(['15', '30', '60'], String(s.SLOT_MINUTES)))) +
+      n('DISPLAY_START', 'แสดงตั้งแต่') + n('DISPLAY_END', 'แสดงถึง') + fld('st_SHOW_FREE_TEXT', 'แสดงคำว่า "ว่าง"', sel('st_SHOW_FREE_TEXT', opts(['TRUE', 'FALSE'], String(s.SHOW_FREE_TEXT).toUpperCase()))) + '</div>' +
+      '<div class="sec-t">กำลังการผลิต (%)</div><div class="row4">' + n('LOAD_LOW_MAX', 'Low ≤') + n('LOAD_NORMAL_MAX', 'Normal ≤') + n('LOAD_HIGH_MAX', 'High ≤') + n('RECOMMENDED_CAPACITY', 'แนะนำวางแผน') + '</div>' +
+      '<div class="sec-t">เกณฑ์เตือน</div><div class="row4">' + n('RISK_DUE_DAYS', 'ใกล้กำหนดส่ง (วัน)') + n('MATERIAL_ALERT_DAYS', 'เตือนวัตถุดิบล่วงหน้า (วัน)') + n('INPUT_ALERT_DAYS', 'เตือนชิ้นงานยังไม่มา (วัน)') +
+      fld('st_OVERDUE_DAYS_BASIS', 'นับวันเกินกำหนด', sel('st_OVERDUE_DAYS_BASIS', opts([{ v: 'CALENDAR', l: 'วันปฏิทิน' }, { v: 'WORKING', l: 'วันทำงาน' }], String(s.OVERDUE_DAYS_BASIS).toUpperCase()))) + '</div>' +
+      '<div class="row">' + n('OUTSOURCE_DEFAULT_LEAD_DAYS', 'วันคืนคาดการณ์ผู้รับเย็บ (วัน)') +
+      fld('st_AUTO_REFRESH_AFTER_ACTION', 'รีเฟรชหน้าจอหลังบันทึก', sel('st_AUTO_REFRESH_AFTER_ACTION', opts(['TRUE', 'FALSE'], String(s.AUTO_REFRESH_AFTER_ACTION).toUpperCase()))) + '</div>' +
+      fld('st_reason', 'เหตุผลการเปลี่ยน', inp('st_reason', '')) +
+      '<div class="sec-t">ตั้งค่าเพิ่มเติมในแท็บ</div><div class="grid-acts">' +
+      [['CFG_Resources', 'ช่าง / ผู้รับเย็บ'], ['CFG_Availability', 'วันหยุด / วันลา / OT'], ['CFG_Calendars', 'ปฏิทินทำงานแยกคน'], ['CFG_Standards', 'เวลามาตรฐาน'], ['CFG_Settings', 'ค่าตั้งทั้งหมด'], ['CFG_Lists', 'รายการ Dropdown']]
+        .map(function (x) { return '<button class="btn sec small" data-sheet="' + x[0] + '">↗ ' + esc(x[1]) + '</button>'; }).join('') + '</div>';
+  },
+  bind: function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sheet]'), function (b) { b.onclick = function () { call('sfgActivateSheet', b.getAttribute('data-sheet')); }; });
+  },
+  submit: function () {
+    var keys = ['SLOT_MINUTES', 'DISPLAY_START', 'DISPLAY_END', 'SHOW_FREE_TEXT', 'LOAD_LOW_MAX', 'LOAD_NORMAL_MAX', 'LOAD_HIGH_MAX', 'RECOMMENDED_CAPACITY', 'RISK_DUE_DAYS', 'MATERIAL_ALERT_DAYS', 'INPUT_ALERT_DAYS', 'OVERDUE_DAYS_BASIS', 'OUTSOURCE_DEFAULT_LEAD_DAYS', 'AUTO_REFRESH_AFTER_ACTION'];
+    var values = {}; keys.forEach(function (k) { values[k] = val('st_' + k); });
+    var days = []; for (var d = 1; d <= 7; d++) if (val('sd' + d) === true) days.push(d);
+    if (!days.length) throw new Error('เลือกวันทำงานอย่างน้อย 1 วัน');
+    return { fn: 'sfgSaveSettings', payload: { values: values, reason: val('st_reason'), stdCalendar: { days: days, start: val('sc_s'), end: val('sc_e'), breakStart: val('sc_bs'), breakEnd: val('sc_be') } } };
+  },
+  afterSave: function () { var m = $('msg').innerHTML; renderForm(); $('msg').innerHTML = m; }
+};
+
+/* ======================= เริ่มทำงาน ======================= */
+call('sfgGetContext', S.mode).then(function (ctx) {
+  S.ctx = ctx;
+  if (!S.jobId) S.jobId = ctx.selectedJobId || '';
+  render();
+}).catch(function (e) {
+  $('app').innerHTML = '<div class="msg err">โหลดข้อมูลไม่สำเร็จ: ' + esc(e.message || e) + '\nลองปิดแล้วเปิดใหม่ หรือรันเมนู ผู้ดูแลระบบ > ติดตั้ง/ซ่อมโครงสร้าง</div>';
+});
+</script>
+</body>
+</html>
