@@ -4,28 +4,45 @@
  * ฟังก์ชันที่ไม่ลงท้ายด้วย _ เรียกได้จาก Sidebar (google.script.run)
  */
 
+/**
+ * ตัวรันคำสั่งจากฟอร์ม: Lock → อ่านข้อมูลล่าสุด → ตรวจ → เขียนแบบ Unit of Work (ทั้งหมดหรือไม่เขียนเลย) → Change Log
+ * - ถ้ามี error หรือระบบต้องถามยืนยัน (needConfirm) จะไม่มีการเขียนใด ๆ ลงชีต
+ * - cardJobId = งานที่แสดงบนการ์ดของฟอร์ม ต้องตรงกับ jobId ที่จะบันทึก (กันบันทึกผิดงาน)
+ */
 function runAction_(name, p, fn) {
   p = p || {};
   try {
+    if (p.cardJobId && p.jobId && str_(p.cardJobId) !== str_(p.jobId)) {
+      fail_('ข้อมูลบนฟอร์มแสดงงาน ' + p.cardJobId + ' แต่คำสั่งจะบันทึกที่งาน ' + p.jobId + ' — ระบบไม่บันทึก กรุณาเลือกงานใหม่อีกครั้ง');
+    }
     var result = withLock_(function () {
       clearTableCache_();
       __logBuffer = [];
       if (p.requestId && isDuplicateRequest_(p.requestId)) {
         return { ok: true, duplicate: true, message: 'รายการนี้บันทึกไปแล้ว (ระบบกันบันทึกซ้ำ)' };
       }
-      var ctx = newCtx_(p);
-      var out = fn(ctx) || {};
-      if (out.needConfirm) { __logBuffer = []; out.ok = false; return out; }
-      flushLog_();
-      markRequestDone_(p.requestId);
-      out.ok = true;
-      out.warnings = (out.warnings || []).concat(ctx.warnings);
-      return out;
+      beginUow_();
+      try {
+        var ctx = newCtx_(p);
+        var out = fn(ctx) || {};
+        if (out.needConfirm) { rollbackUow_(); __logBuffer = []; out.ok = false; return out; }
+        commitUow_();
+        flushLog_();
+        markRequestDone_(p.requestId);
+        out.ok = true;
+        out.warnings = (out.warnings || []).concat(ctx.warnings);
+        return out;
+      } catch (inner) {
+        rollbackUow_();
+        __logBuffer = [];
+        throw inner;
+      }
     });
     if (result.ok && !result.duplicate) result.refresh = autoRefreshEnabled_();
     return result;
   } catch (e) {
     __logBuffer = [];
+    if (inUow_()) rollbackUow_();
     return { ok: false, message: (e && e.message) ? e.message : String(e) };
   }
 }
@@ -91,6 +108,10 @@ function genPdnId_(ctx, existing) {
 function addToUserList_(listName, value) {
   value = str_(value);
   if (!value) return;
+  deferWrite_(function () { addToUserListNow_(listName, value); });
+}
+
+function addToUserListNow_(listName, value) {
   var sh = ss_().getSheetByName(SH.LISTS);
   if (!sh) return;
   var lastCol = Math.max(1, sh.getLastColumn());
@@ -184,9 +205,23 @@ function sfgUpdateOrder(p) {
       (ch.orderStatus && ch.orderStatus !== str_(row.orderStatus));
     if (important && !str_(p.reason)) fail_('การเปลี่ยนกำหนดส่งหรือสถานะใบสั่งผลิต ต้องระบุเหตุผล');
     if (ch.orderStatus === 'Delivered' && !ctx.m.orders[row.pdnId].ready) ctx.warnings.push('ใบสั่งผลิตนี้ยังผ่าน QC ไม่ครบ แต่ถูกบันทึกว่าส่งแล้ว');
-    var n = 0;
-    logDiff_('UPDATE_ORDER', 'Order', row.pdnId, row, ch, str_(p.reason));
-    if (Object.keys(ch).length) { var st = stamp_(ctx); ch.lastUpdated = st.lastUpdated; ch.updatedBy = st.updatedBy; updateRow_('orders', row, ch); n++; }
+    // ยกเลิกใบสั่งผลิต → ยกเลิกงานที่ยังเปิดทั้งหมดของ PDN (ตรวจของค้างทุกงานก่อน)
+    var cascade = [];
+    var ordM = ctx.m.orders[row.pdnId];
+    if (ch.orderStatus === 'Cancelled' && str_(row.orderStatus) !== 'Cancelled') {
+      var bl = [];
+      ordM.jobs.forEach(function (jj) {
+        if (jj.status === JS.CANCELLED) return;
+        if (jj.process === 'SEW') {
+          var open = Math.max(0, jj.sq.withSewer) + Math.max(0, jj.sq.awaitingQC) + Math.max(0, jj.sq.awaitingRework);
+          if (open > 0) bl.push(jj.id + ' (ของค้าง ' + fmtQty_(open) + ')');
+        }
+        if (jj.active) cascade.push(jj);
+      });
+      if (bl.length) fail_('ยกเลิกใบสั่งผลิตไม่ได้: ยังมีชิ้นงานค้างที่ช่าง/ผู้รับเย็บหรือรอ QC ใน ' + bl.join(', ') + ' — สะสางให้เรียบร้อยก่อน');
+    }
+    if (ch.orderStatus && ch.orderStatus !== 'Cancelled' && str_(row.orderStatus) === 'Cancelled') ctx.warnings.push('งานที่ถูกยกเลิกไปพร้อมใบสั่งผลิตจะไม่ถูกเปิดกลับอัตโนมัติ — สร้างงานใหม่ตามต้องการ');
+    var lineChanges = [];
     (p.lines || []).forEach(function (l) {
       var lr = findRow_('lines', str_(l.lineId));
       if (!lr) return;
@@ -197,15 +232,30 @@ function sfgUpdateOrder(p) {
       if (l.qty !== undefined && num_(l.qty) > 0 && num_(l.qty) !== num_(lr.orderedQty)) {
         if (!str_(p.reason)) fail_('การแก้จำนวนสั่งต้องระบุเหตุผล');
         lc.orderedQty = num_(l.qty);
+        var lm = ctx.m.lines[lr.orderLineId];
+        if (lm && lm.batchQty > lc.orderedQty) ctx.warnings.push(lr.orderLineId + ': ล็อตรวม ' + fmtQty_(lm.batchQty) + ' มากกว่าจำนวนสั่งใหม่ ' + fmtQty_(lc.orderedQty) + ' — ตรวจสอบ/ปรับงานที่วางไว้');
       }
       var changed = false;
       for (var k in lc) if (displayVal_(lc[k]) !== displayVal_(lr[k])) changed = true;
-      if (!changed) return;
+      if (changed) lineChanges.push([lr, lc]);
+    });
+    // ---------- เขียน (ตรวจครบแล้ว) ----------
+    var n = 0;
+    logDiff_('UPDATE_ORDER', 'Order', row.pdnId, row, ch, str_(p.reason));
+    if (Object.keys(ch).length) { var st = stamp_(ctx); ch.lastUpdated = st.lastUpdated; ch.updatedBy = st.updatedBy; updateRow_('orders', row, ch); n++; }
+    lineChanges.forEach(function (x) {
+      var lr = x[0], lc = x[1];
       logDiff_('UPDATE_LINE', 'OrderLine', lr.orderLineId, lr, lc, str_(p.reason));
       lc.lastUpdated = ctx.now; lc.updatedBy = ctx.user;
       updateRow_('lines', lr, lc); n++;
     });
-    return { message: n ? 'บันทึกการแก้ไข ' + p.pdnId + ' แล้ว' : 'ไม่มีข้อมูลที่เปลี่ยน' };
+    cascade.forEach(function (jj) {
+      var jr = jobRowOrFail_(jj.id), jc = { jobStatus: JS.CANCELLED, previousStatus: jj.status };
+      logDiff_('CANCEL_JOB', 'Job', jj.id, jr, jc, 'ยกเลิกตามใบสั่งผลิต ' + row.pdnId + ': ' + str_(p.reason));
+      jc.lastUpdated = ctx.now; jc.updatedBy = ctx.user;
+      updateRow_('jobs', jr, jc);
+    });
+    return { message: (n ? 'บันทึกการแก้ไข ' + p.pdnId + ' แล้ว' : 'ไม่มีข้อมูลที่เปลี่ยน') + (cascade.length ? ' · ยกเลิกงานของ PDN นี้ ' + cascade.length + ' งาน (' + cascade.map(function (x) { return x.id; }).join(', ') + ')' : '') };
   });
 }
 
@@ -299,7 +349,7 @@ function sfgCreateJobs(p) {
           ctx.warnings.push(label + ': ใช้วันคืนคาดการณ์อัตโนมัติ ' + fmtDayTH_(dayOf_(toLM_(expRet))) + ' (+' + m.cfg.leadDays + ' วัน)');
         }
         e = confRet || expRet;
-        if (toLM_(e) < toLM_(s)) fail_(label + ': วันคืนต้องไม่ก่อนวันส่ง');
+        assertReturnAfterSend_(dayOf_(toLM_(s)), expRet, confRet, label);
       } else {
         if ((s && !e) || (!s && e)) fail_(label + ': กรุณาระบุทั้งเวลาเริ่มและเวลาสิ้นสุด');
         if (s && e && toLM_(e) <= toLM_(s)) fail_(label + ': เวลาสิ้นสุดต้องหลังเวลาเริ่ม');
@@ -358,6 +408,9 @@ function sfgReschedule(p) {
     var newResId = str_(p.newResId) || j.resId;
     var res = newResId ? m.res[newResId] : null;
     if (newResId && !res) fail_('ไม่พบทรัพยากร ' + newResId);
+    if (newResId !== j.resId && j.process === 'SEW' && Math.max(0, j.sq.withSewer) > 0) {
+      fail_('เปลี่ยนช่าง/ผู้รับเย็บไม่ได้: ยังมีชิ้นงานอยู่กับ ' + resLabel_(m, j.resId) + ' ' + fmtQty_(j.sq.withSewer) + ' ชิ้น — บันทึกรับคืน (หรือปรับยอดส่งพร้อมเหตุผล) ก่อน แล้วสร้างงานใหม่ให้ผู้รับผิดชอบคนใหม่สำหรับส่วนที่เหลือ');
+    }
     var external = !!(res && res.external);
     if (external && j.process !== 'SEW') fail_('ผู้รับเย็บภายนอกใช้กับงานเย็บเท่านั้น');
     var s = pDT_(p.newStart), e = pDT_(p.newEnd);
@@ -369,6 +422,12 @@ function sfgReschedule(p) {
       if (!s) fail_('กรุณาระบุวันที่วางแผนส่งเย็บ');
       e = confRet || expRet || e;
       if (!e) fail_('กรุณาระบุวันคืนคาดการณ์หรือวันที่ผู้รับเย็บยืนยัน');
+      var sDay = dayOf_(toLM_(s));
+      if (j.sq.firstSendLM !== null) sDay = Math.min(sDay, dayOf_(j.sq.firstSendLM));
+      assertReturnAfterSend_(dayOf_(toLM_(s)), expRet, confRet);
+      (m.retByJob[j.id] || []).forEach(function (x) {
+        if (x.day !== null && x.day < dayOf_(toLM_(s))) fail_('แผนรับคืนงวดที่ ' + x.no + ' (' + fmtDayTH_(x.day) + ') อยู่ก่อนวันส่งใหม่ ' + fmtDayTH_(dayOf_(toLM_(s))) + ' — แก้แผนรับคืนรายงวดก่อน');
+      });
       ch.expectedReturnDate = expRet || ''; ch.confirmedReturnDate = confRet || '';
     } else {
       if (!s || !e) fail_('กรุณาระบุเวลาเริ่มและเวลาสิ้นสุดใหม่');
@@ -417,14 +476,33 @@ function sfgCancelJob(p) {
     if (j.status === JS.CANCELLED) fail_('งานนี้ถูกยกเลิกไปแล้ว');
     if (j.status === JS.COMPLETED) fail_('งานนี้เสร็จแล้ว ยกเลิกไม่ได้');
     var reason = str_(req_(p.reason, 'เหตุผลการยกเลิก'));
-    if (j.process === 'SEW' && j.sq.withSewer > 0) ctx.warnings.push('ยังมีชิ้นงานอยู่กับช่าง/ผู้รับเย็บ ' + fmtQty_(j.sq.withSewer) + ' ชิ้น — ตรวจสอบการรับคืน');
-    if (j.completedQty > 0) ctx.warnings.push('งานนี้มีผลผลิตบันทึกแล้ว ' + fmtQty_(j.completedQty) + ' (ยอดยังอยู่ในประวัติ)');
+    var blockers = cancelBlockers_(ctx.m, j);
+    if (blockers.length) fail_('ยกเลิกงาน ' + j.id + ' ไม่ได้: ' + blockers.join(' · '));
+    if (j.completedQty > 0) ctx.warnings.push('งานนี้มีผลผลิตบันทึกแล้ว ' + fmtQty_(j.completedQty) + ' (ยอดยังอยู่ในล็อตและในประวัติ)');
     var ch = { jobStatus: JS.CANCELLED, previousStatus: j.status };
     logDiff_('CANCEL_JOB', 'Job', j.id, row, ch, reason);
     ch.lastUpdated = ctx.now; ch.updatedBy = ctx.user;
     updateRow_('jobs', row, ch);
     return { message: 'ยกเลิกงาน ' + j.id + ' แล้ว' };
   });
+}
+
+/**
+ * เหตุผลที่ยกเลิกงานไม่ได้ (ว่าง = ยกเลิกได้)
+ *  - งานเย็บที่ยังมีชิ้นงานอยู่กับช่าง/ผู้รับเย็บ หรือรอ QC/รอแก้ → ต้องสะสางก่อน (กันของค้างหลุดจากการติดตาม)
+ *  - งานที่มีขั้นถัดไปที่ยังไม่ยกเลิก → ยกเลิกขั้นถัดไปก่อน
+ */
+function cancelBlockers_(m, j) {
+  var out = [];
+  if (j.process === 'SEW') {
+    var q = j.sq;
+    if (Math.max(0, q.withSewer) > 0) out.push('ยังมีชิ้นงานอยู่กับช่าง/ผู้รับเย็บ ' + fmtQty_(q.withSewer) + ' ชิ้น — บันทึกรับคืน หรือปรับยอดส่ง (ADJUST) พร้อมเหตุผลก่อน');
+    var atUs = Math.max(0, q.awaitingQC) + Math.max(0, q.awaitingRework);
+    if (atUs > 0) out.push('มีชิ้นงานรอ QC/รอแก้ ' + fmtQty_(atUs) + ' ชิ้น — บันทึกผล QC/ส่งแก้/ของเสียก่อน');
+  }
+  var live = (m.successors[j.id] || []).filter(function (x) { return x.status !== JS.CANCELLED; });
+  if (live.length) out.push('มีงานขั้นถัดไปที่ยังไม่ยกเลิก (' + live.map(function (x) { return x.id; }).join(', ') + ') — ยกเลิกหรือเปลี่ยนงานก่อนหน้าของงานเหล่านั้นก่อน');
+  return out;
 }
 
 /** แจ้งปัญหา / อัปเดตแนวทางแก้ / ปลดสถานะติดปัญหา */
@@ -442,7 +520,9 @@ function sfgReportIssue(p) {
       logDiff_('RESOLVE_ISSUE', 'Job', j.id, row, ch, str_(p.note) || 'แก้ปัญหาแล้ว');
       ch.lastUpdated = ctx.now; ch.updatedBy = ctx.user;
       updateRow_('jobs', row, ch);
-      return { message: 'ปลดสถานะติดปัญหา ' + j.id + ' แล้ว → ' + (JOB_STATUS_TH[back] || back) };
+      // งานเย็บที่รับคืนครบระหว่างติดปัญหา → ปรับสถานะตามยอดจริงทันที
+      var st2 = j.process === 'SEW' ? reconcileSewStatus_(ctx, j, row, cloneSewQ_(j.sq), ctx.now) : '';
+      return { message: 'ปลดสถานะติดปัญหา ' + j.id + ' แล้ว → ' + (JOB_STATUS_TH[st2 || back] || st2 || back) };
     }
     var text = str_(p.reason), cat = str_(p.category);
     if (!text && !cat) fail_('กรุณาระบุสาเหตุของปัญหา');

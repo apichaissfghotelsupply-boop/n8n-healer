@@ -6,6 +6,10 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const R = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'output', 'test-results.json'), 'utf8'));
+const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'output', f), 'utf8')); } catch (e) { return null; } };
+const REG = rd('regressions-after.json'), REGD = rd('regressions-dist.json'), UI = rd('ui-after.json'), UID = rd('ui-dist.json'), TD = rd('test-results-dist.json');
+const ver = /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
+const s2 = (x) => x ? x.summary.PASS + ' ผ่าน · ' + (x.summary.FAIL || 0) + ' ไม่ผ่าน' + (x.checks ? ' · จุดตรวจ ' + x.passed + '/' + x.checks : '') : 'ไม่มีผล';
 
 const icon = { PASS: '✅ ผ่าน', FAIL: '❌ ไม่ผ่าน', 'NOT RUN': '⏭ ไม่ได้รัน' };
 const req = R.results.filter((r) => /^T\d+$/.test(r.id));
@@ -14,7 +18,7 @@ const checks = R.results.reduce((a, r) => a + r.checks.length, 0);
 const failedChecks = R.results.reduce((a, r) => a + r.checks.filter((c) => !c.ok).length, 0);
 const perf = (R.results.find((r) => r.id === 'S0') || { checks: [] }).checks.find((c) => /refreshAll_/.test(c.msg));
 
-let md = `# TEST RESULTS — SFG Production Planning & Control V1
+let md = `# TEST RESULTS — SFG Production Planning & Control v${ver}
 
 > สร้างจากผลรันจริง (\`node tests/run-tests.js\` → \`tests/output/test-results.json\`) ด้วย \`node tools/test-report.js\`
 > รันเมื่อ ${R.runAt} · Node.js ${R.node} · เวลาอ้างอิงของระบบในการทดสอบ ${R.referenceNow}
@@ -25,6 +29,9 @@ let md = `# TEST RESULTS — SFG Production Planning & Control V1
 |---|---|
 | **Logic + การทำงานครบวงจรในเครื่อง** (Node.js + Mock ของ Apps Script) | ${R.summary.PASS} กรณีผ่าน · ${R.summary.FAIL || 0} ไม่ผ่าน · จุดตรวจ ${checks - failedChecks}/${checks} ผ่าน |
 | **15 กรณีตามข้อกำหนด** | ${req.filter((r) => r.status === 'PASS').length}/15 ผ่าน · ${req.filter((r) => r.status === 'NOT RUN').length} ไม่ได้รัน (T15 ต้องใช้ Google Sheets จริง) |
+| **ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1** (\`run-regressions.js\`) | src: ${s2(REG)} · dist: ${s2(REGD)} |
+| **ฟอร์มในเบราว์เซอร์ Chromium** (\`run-ui-tests.js\`) | src: ${s2(UI)} · dist: ${s2(UID)} |
+| **ชุดเดิมกับไฟล์ติดตั้ง dist/** | ${TD ? TD.summary.PASS + ' ผ่าน · ' + (TD.summary.FAIL || 0) + ' ไม่ผ่าน · ' + (TD.summary['NOT RUN'] || 0) + ' ไม่ได้รัน' : 'ไม่มีผล'} |
 | **บน Google Sheets จริง** | ⏭ **ยังไม่ได้ทดสอบ** — เซสชันพัฒนาไม่มีสิทธิ์ Google Sheets / Apps Script API จึง **ไม่ได้สร้างไฟล์หรือติดตั้งจริง** ผู้ติดตั้งต้องทำเช็กลิสต์ส่วน C ใน TEST_CASES.md |
 | **ตรวจหน้าตา (ภาพจำลองจาก Mock)** | ✅ ทำแล้ว 12 ภาพ (6 หน้าจอ + 6 ฟอร์ม) ใน \`docs/previews/\` — เป็นภาพที่วาดจากค่า/สี/ขนาดที่ระบบเขียนลงชีต ไม่ใช่ภาพจาก Google Sheets |
 ${perf ? `| **ปริมาณคำสั่ง Spreadsheet ต่อการรีเฟรช 6 หน้าจอ** | ${perf.msg.replace('refreshAll_ ใช้คำสั่ง Spreadsheet ', '').replace(' (6 หน้าจอ)', '')} (นับจาก Mock รวมการอ่านข้อมูล — เวลาจริงขึ้นกับ Google ต้องวัดในส่วน C ข้อ M7) |\n` : ''}
@@ -52,6 +59,8 @@ function block(list) {
   return s;
 }
 md += block(req) + '## ผลรายกรณี — กรณีเสริม\n\n' + block(extra);
+if (REG) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (หลังแก้, src)\n\nผลก่อน–หลังแก้เทียบกันอยู่ใน [FIX_REPORT.md](FIX_REPORT.md)\n\n' + block(REG.results);
+if (UI) md += '## ผลรายกรณี — ฟอร์มในเบราว์เซอร์ (หลังแก้, src)\n\n' + block(UI.results);
 
 md += `## การตรวจหน้าตาและความง่ายในการใช้งาน (จากภาพจำลอง)
 

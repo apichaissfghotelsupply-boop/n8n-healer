@@ -1,4 +1,4 @@
-# SFG Production Planning & Control V1
+# SFG Production Planning & Control V1 · เวอร์ชัน 1.1.0
 
 ระบบวางแผนและควบคุมการผลิตของ **Siam Fabric Group Co., Ltd. (SFG)** บน **Google Sheets + Google Apps Script**
 ให้ Production Lead วางแผนงานตัดและงานเย็บ (ภายใน + ผู้รับเย็บภายนอก) ในระบบเดียว ฝ่ายขายดูสถานะเองได้ และผู้บริหารเห็นงานที่ต้องแก้ก่อนกระทบกำหนดส่งลูกค้า
@@ -8,7 +8,8 @@ Production Order (PDN) → เตรียมวัตถุดิบ → ตั
 ```
 
 > **สถานะการส่งมอบ (อ่านก่อน)**
-> - ✅ โค้ดครบชุดพร้อมติดตั้ง และทดสอบ Logic + การทำงานครบวงจรในเครื่องแล้ว **27 กรณี / 207 จุดตรวจ ผ่านทั้งหมด** โดยใช้ Mock ของ Apps Script (ดู [TEST_RESULTS.md](TEST_RESULTS.md))
+> - 🔧 **v1.1.0 = แก้ตามรายงานตรวจรอบที่ 1** (P1 ความถูกต้องของข้อมูล + P2/P3 ตารางเวลากับกำลังการผลิต) — สาเหตุ วิธีแก้ และผลก่อน–หลังอยู่ใน [FIX_REPORT.md](FIX_REPORT.md)
+> - ✅ ทดสอบในเครื่องด้วย Mock ของ Apps Script ทั้งโค้ดต้นฉบับ (`src/`) และไฟล์ติดตั้ง (`dist/`): ชุดเดิม **28 กรณี — ผ่าน 27 · ไม่ได้รัน 1 (T15 ต้องใช้ชีตจริง) · 208/208 จุดตรวจ** · ชุดทำซ้ำปัญหาจากรายงาน **16/16 กรณี (78 จุดตรวจ)** · ฟอร์มในเบราว์เซอร์ Chromium **3/3 กรณี (14 จุดตรวจ)** (ดู [TEST_RESULTS.md](TEST_RESULTS.md))
 > - ⚠️ **ยังไม่ได้ติดตั้งและทดสอบบน Google Sheets จริง** เพราะเซสชันที่พัฒนาไม่มีสิทธิ์ใช้ Google Sheets / Apps Script API — ผู้ติดตั้งต้องทำตามขั้นตอนด้านล่าง แล้วไล่เช็กลิสต์ “ทดสอบบน Google Sheets จริง” ใน [TEST_CASES.md](TEST_CASES.md#ส่วน-c--ทดสอบบน-google-sheets-จริงหลังติดตั้ง)
 > - ภาพตัวอย่างหน้าจอใน [docs/previews/](docs/previews/) เป็น **ภาพจำลองจาก Mock** (ค่าและสีที่ระบบเขียนลงชีต) ไม่ใช่ภาพจาก Google Sheets จริง
 
@@ -54,12 +55,16 @@ sfg-production-control/
 │   └── appsscript.json
 ├── tests/                   ← ทดสอบในเครื่อง (Node.js)
 │   ├── gas-mock.js          Mock ของ SpreadsheetApp/HtmlService/... แบบเข้มงวด (เมธอดที่ไม่มีจริง = error)
-│   ├── run-tests.js         27 กรณีทดสอบ (15 กรณีตามข้อกำหนด + 12 กรณีเสริม)
+│   ├── run-tests.js         ชุดเดิม 28 กรณี (15 กรณีตามข้อกำหนด + 13 กรณีเสริม)
+│   ├── run-regressions.js   ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (R2–R17)
+│   ├── run-ui-tests.js      ทดสอบฟอร์ม Sidebar ใน Chromium (R1a/R1b เปลี่ยนงานระหว่างโหลด · R5u สะสางงานยกเลิก)
+│   ├── run-all.js           รันทุกชุดกับทั้ง src/ และ dist/
 │   └── render-previews.js   วาดหน้าจอจาก Mock เป็นภาพ (ตรวจหน้าตา)
-├── tools/build.js           สร้าง dist/ และ DATA_DICTIONARY.md จากโครงสร้างในโค้ด
+├── tools/build.js           สร้าง dist/ และ DATA_DICTIONARY.md จากโครงสร้างในโค้ด (--check = ตรวจว่า dist ตรงกับ src)
 ├── tools/test-report.js     สร้าง TEST_RESULTS.md จากผลทดสอบจริง
+├── tools/fix-report.js      สร้าง FIX_REPORT.md (ผลก่อน–หลังแก้) จากผลทดสอบจริง
 ├── docs/previews/           ภาพจำลองหน้าจอ
-├── README.md · USER_GUIDE_TH.md · DATA_DICTIONARY.md · TEST_CASES.md · TEST_RESULTS.md
+├── README.md · USER_GUIDE_TH.md · DATA_DICTIONARY.md · TEST_CASES.md · TEST_RESULTS.md · FIX_REPORT.md
 ```
 
 ---
@@ -141,6 +146,10 @@ clasp open    # เปิด Editor แล้วรัน setupSystem ตาม�
 วางโค้ดใหม่ทับ (dist/Code.gs, Sidebar.html) → รัน **ผู้ดูแลระบบ → ติดตั้ง/ซ่อมโครงสร้าง** ซ้ำได้อย่างปลอดภัย
 Setup จะเพิ่มเฉพาะแท็บ/คอลัมน์/ค่าตั้งที่ขาด **ไม่ลบหรือเขียนทับข้อมูลจริงและค่าที่ผู้ใช้ตั้งไว้** และไม่เติม DEMO ซ้ำ
 
+**จาก v1.0.0 → v1.1.0:** วาง `dist/Code.gs` และ `dist/Sidebar.html` ทับ → บันทึก → **ติดตั้ง/ซ่อมโครงสร้าง** (เพิ่มคอลัมน์ **Close Reason** ท้าย DB_Jobs) → **รีเฟรชตารางและ Dashboard**
+งานที่เคยปิดก่อนครบโดยไม่มีเหตุผล หรือปิด/ยกเลิกทั้งที่ยังมีของค้าง จะขึ้นใน Attention Required ให้ตรวจ — ระบบไม่แก้สถานะย้อนหลังเองจนกว่าจะมีการบันทึกยอดของงานนั้นอีก
+(ทดสอบบน Mock แล้วด้วย R17 · ต้องยืนยันบนชีตจริงตามเช็กลิสต์ M21)
+
 ---
 
 ## 5. ทัวร์ 10 นาที (หลังใส่ DEMO)
@@ -174,6 +183,9 @@ Setup จะเพิ่มเฉพาะแท็บ/คอลัมน์/ค
 - **OAuth Scopes ที่ขอ:** `spreadsheets.currentonly` (เฉพาะไฟล์นี้), `script.container.ui` (ฟอร์ม Sidebar), `script.scriptapp` (Trigger รีเฟรชอัตโนมัติ), `userinfo.email` (บันทึกชื่อผู้แก้ไขใน Change Log)
 - **Document Lock** ทุกครั้งที่บันทึก → ผู้ใช้หลายคนบันทึกพร้อมกันไม่ชนกัน (รอสูงสุด 30 วินาที)
 - **กันบันทึกซ้ำ:** ทุกฟอร์มส่ง Request ID — กดซ้ำ/เน็ตหลุดแล้วกดใหม่จะไม่บันทึกซ้ำ
+- **ทั้งหมดหรือไม่บันทึกเลย (v1.1):** ทุกคำสั่งตรวจครบก่อนเขียน และเก็บการเขียนไว้ในคิว (Unit of Work) — ถ้าเกิด error ระหว่างคำสั่ง จะไม่มีแถวใดถูกเขียนลงชีต
+- **ยอดต้องสอดคล้องทั้งล็อต (v1.1):** ส่ง/รับคืน/QC/ปรับยอด/VOID ถูกจำลองผลทั้งล็อตก่อนบันทึก — ถ้าทำให้ยอดติดลบ หรือขั้นถัดไปมีมากกว่าที่ขั้นต้นทางรับคืน ระบบปฏิเสธทั้งคำสั่ง
+- **กันบันทึกผิดงาน (v1.1):** ฟอร์มรับเฉพาะข้อมูลงานล่าสุดที่เลือก ปุ่มบันทึกปิดจนกว่าการ์ดโหลดเสร็จ และเซิร์ฟเวอร์ตรวจซ้ำว่า Job บนการ์ดตรงกับ Job ที่บันทึก
 - **ป้องกันหน้าจอ:** แท็บ 01–06 และ DB_* ใช้ Protection แบบ “แสดงคำเตือน” (สคริปต์เขียนได้ ผู้ใช้จะถูกเตือนถ้าพิมพ์ทับ) — ถ้าต้องการล็อกเข้มขึ้น ให้เจ้าของไฟล์ตั้ง Protection เพิ่มเองใน Data → Protect sheets
 - แก้ข้อมูลในแท็บ DB_* โดยตรง (ไม่แนะนำ) จะถูกบันทึกลง LOG_Changes อัตโนมัติ
 - **Quotas:** ใช้เฉพาะ SpreadsheetApp/HtmlService/Properties/Cache/Lock ภายในไฟล์ ไม่มี UrlFetch/อีเมล — รีเฟรชทั้ง 6 หน้าจอใช้ราว 110 คำสั่ง Spreadsheet (วัดจาก Mock: 107 ครั้งรวมการอ่านข้อมูล) อยู่ในเกณฑ์ปกติของ Apps Script
@@ -184,11 +196,18 @@ Setup จะเพิ่มเฉพาะแท็บ/คอลัมน์/ค
 
 ```bash
 cd sfg-production-control
-node tests/run-tests.js        # 27 กรณีทดสอบ (ต้องการ Node.js 18+)
-node tests/render-previews.js  # ภาพจำลองหน้าจอ → tests/output/*.png (ต้องมี Playwright + Chromium)
 node tools/build.js            # สร้าง dist/ และ DATA_DICTIONARY.md ใหม่หลังแก้โค้ด
-node tools/test-report.js      # สร้าง TEST_RESULTS.md จาก tests/output/test-results.json
+node tools/build.js --check    # ตรวจว่า dist/Code.gs, Sidebar.html, appsscript.json ตรงกับ src/
+node tests/run-all.js          # รันทุกชุด (ชุดเดิม + ทำซ้ำปัญหา + ฟอร์มในเบราว์เซอร์) กับทั้ง src/ และ dist/
+node tests/run-tests.js        # ชุดเดิม 28 กรณี (ต้องการ Node.js 18+)
+node tests/run-regressions.js  # ชุดทำซ้ำปัญหาจากรายงานตรวจ (R2–R17)
+node tests/run-ui-tests.js     # ฟอร์ม Sidebar ใน Chromium (ต้องมี Playwright)
+node tests/render-previews.js  # ภาพจำลองหน้าจอ → tests/output/*.png (ต้องมี Playwright + Chromium)
+node tools/test-report.js      # สร้าง TEST_RESULTS.md จากผลทดสอบจริง
+node tools/fix-report.js       # สร้าง FIX_REPORT.md (ต้องรันชุด before กับโค้ด v1.0.0 ก่อน — ดูหัวไฟล์)
 ```
+
+รันชุดทดสอบกับโค้ดชุดอื่น (เช่น เวอร์ชันก่อนแก้): `SFG_SRC=/path/to/src node tests/run-regressions.js before`
 
 ---
 
@@ -210,9 +229,12 @@ node tools/test-report.js      # สร้าง TEST_RESULTS.md จาก tests
 |---|---|
 | ไม่เห็นเมนู SFG Production | รีโหลดหน้า Sheets / ตรวจว่ารัน `setupSystem` และอนุญาตสิทธิ์แล้ว |
 | เปลี่ยนวันที่แล้วตารางไม่วาดใหม่ | บางบัญชีจำกัด Simple Trigger — ใช้เมนู **รีเฟรชตารางและ Dashboard** แทน |
-| Editor แจ้งไฟล์ใหญ่เกินไป | ใช้วิธีวางแยกไฟล์ตาม `src/` (17 ไฟล์) แทน `dist/Code.gs` |
+| Editor แจ้งไฟล์ใหญ่เกินไป | ใช้วิธีวางแยกไฟล์ตาม `src/` (17 ไฟล์ .gs + `Sidebar.html`) แทน `dist/Code.gs` |
 | ฟอร์มขึ้น “โหลดข้อมูลไม่สำเร็จ” | รัน **ผู้ดูแลระบบ → ติดตั้ง/ซ่อมโครงสร้าง** แล้วเปิดฟอร์มใหม่ |
 | ตัวเลขดูไม่ตรง | เมนู **ผู้ดูแลระบบ → ตรวจความถูกต้องของข้อมูล** (ตรวจ ID ซ้ำ การอ้างอิงขาด ยอดติดลบ) |
 | บันทึกผิด | อย่าลบแถวใน DB_* — ใช้เมนู **ยกเลิกรายการที่บันทึกผิด (VOID)** หรือ **ปรับยอด** พร้อมเหตุผล |
+| ยกเลิก/ปิดงานไม่ได้ ระบบบอก “ยังมีของค้าง” | บันทึกรับคืน/ผล QC ให้ครบ หรือ **ปรับยอดส่ง (−)** พร้อมเหตุผลสำหรับชิ้นที่ไม่ได้เย็บ แล้วทำใหม่ (ดู USER_GUIDE หัวข้อยกเลิกงาน) |
+| VOID/ปรับยอดไม่ได้ ระบบบอกยอดขัดกับขั้นถัดไป | แก้รายการของขั้นปลายทางก่อน แล้วค่อยแก้ขั้นต้นทาง |
+| ปุ่มบันทึกในฟอร์มกดไม่ได้ | รอการ์ดงานโหลดเสร็จ (กันการบันทึกผิดงาน) |
 
 คู่มือการใช้งานประจำวัน: [USER_GUIDE_TH.md](USER_GUIDE_TH.md) · โครงสร้างข้อมูล: [DATA_DICTIONARY.md](DATA_DICTIONARY.md)

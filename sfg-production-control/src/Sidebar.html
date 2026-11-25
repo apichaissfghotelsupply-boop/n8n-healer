@@ -68,7 +68,7 @@ a.link{color:var(--blue);cursor:pointer;text-decoration:underline;font-size:12px
 <div class="actions" id="actions"></div>
 <script>
 var BOOT = <?!= boot ?>;
-var S = { ctx: null, mode: BOOT.mode || 'console', jobId: BOOT.jobId || '', job: null, rid: newRid(), busy: false, tab: '', lines: null, jf: null, from: '' };
+var S = { ctx: null, mode: BOOT.mode || 'console', jobId: BOOT.jobId || '', job: null, rid: newRid(), busy: false, tab: '', lines: null, jf: null, from: '', loadSeq: 0, loading: false, formSeq: 0 };
 if (BOOT.dialog) document.body.classList.add('wide');
 
 function newRid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
@@ -110,7 +110,7 @@ function jobFilter(kind, j) {
     case 'startable': return j.active && j.status === 'Planned';
     case 'active': return j.active;
     case 'issue': return j.active || j.status === 'Blocked';
-    case 'sew': return j.process === 'SEW' && j.active;
+    case 'sew': return j.process === 'SEW' && (j.active || (j.status === 'Cancelled' && j.open > 0)); // งานยกเลิกที่ยังมีของค้าง: ปรับยอดส่งเพื่อสะสาง
     case 'sewAll': return j.process === 'SEW';
     default: return true;
   }
@@ -126,7 +126,19 @@ function showMsg(type, text, warnings) {
 function setBusy(b, label) {
   S.busy = b;
   var btn = $('submitBtn');
-  if (btn) { btn.disabled = b; btn.innerHTML = b ? '<span class="spinner"></span> กำลังบันทึก…' : esc(btn.getAttribute('data-label')); }
+  if (btn) { btn.innerHTML = b ? '<span class="spinner"></span> กำลังบันทึก…' : esc(btn.getAttribute('data-label')); }
+  if ($('jsel')) $('jsel').disabled = b;   // ห้ามเปลี่ยนงานระหว่างบันทึก
+  if ($('usesel')) $('usesel').disabled = b;
+  syncSubmit();
+}
+
+/** ปุ่มบันทึกกดได้เมื่อ: ไม่ได้กำลังบันทึก และ (ฟอร์มไม่ผูกกับงาน หรือ งานบนการ์ดโหลดเสร็จและตรงกับงานที่เลือก) */
+function readyJob() { return !!(S.job && S.job.ok && S.job.id === S.jobId && !S.loading); }
+function syncSubmit() {
+  var btn = $('submitBtn');
+  if (!btn) return;
+  var needJob = !!JOB_MODES[S.mode] && S.mode !== 'console';
+  btn.disabled = S.busy || (needJob && !readyJob());
 }
 
 function setStatus(html) { var el = $('status'); if (el) el.innerHTML = html; }
@@ -142,9 +154,16 @@ function reloadContext() { return call('sfgGetContext', S.mode).then(function (c
 
 function doSubmit(extra) {
   if (S.busy) return;
+  var needJob = !!JOB_MODES[S.mode] && S.mode !== 'console';
+  if (needJob && !readyJob()) { showMsg('warn', 'กำลังโหลดข้อมูลงาน กรุณารอให้การ์ดงานแสดงก่อนบันทึก'); return; }
   var f = FORMS[S.mode], sub;
   try { sub = f.submit(); } catch (e) { showMsg('err', e.message); return; }
   if (!sub) return;
+  if (needJob) {
+    // งานที่จะบันทึกต้องเป็นงานเดียวกับที่แสดงบนการ์ด — ส่งไปให้เซิร์ฟเวอร์ตรวจซ้ำด้วย
+    sub.payload.jobId = S.job.id;
+    sub.payload.cardJobId = S.job.id;
+  }
   sub.payload.requestId = S.rid;
   if (extra) for (var k in extra) sub.payload[k] = extra[k];
   setBusy(true);
@@ -193,7 +212,9 @@ function bindPicker() {
   };
   s.onchange = function () { loadJob(s.value); };
   $('usesel').onclick = function () {
+    if (S.busy) return;
     call('sfgGetSelectedJobId').then(function (id) {
+      if (S.busy) return;
       if (!id) { showMsg('warn', 'ยังไม่ได้เลือกแถวงานในตาราง (คลิกแถวที่มี Job ID ก่อน)'); return; }
       var has = Array.prototype.some.call(s.options, function (o) { return o.value === id; });
       if (!has) { showMsg('warn', id + ' ใช้กับคำสั่งนี้ไม่ได้ (สถานะ/ขั้นตอนไม่ตรง)'); return; }
@@ -203,17 +224,32 @@ function bindPicker() {
   if (S.jobId && s.value === S.jobId) loadJob(S.jobId);
 }
 
+/**
+ * โหลดข้อมูลงาน — คำตอบจากเซิร์ฟเวอร์อาจกลับมาไม่ตามลำดับที่กด (google.script.run เป็นแบบ asynchronous)
+ * จึงใช้เลขลำดับคำขอ: รับเฉพาะคำตอบของคำขอล่าสุดที่ตรงกับงานที่เลือกอยู่ คำตอบเก่าทิ้งไป
+ */
 function loadJob(id, keepMsg) {
   if (id !== S.jobId || !keepMsg) { S.inst = null; if (!keepMsg) S.tab = ''; }
-  S.jobId = id; S.job = null;
+  var seq = ++S.loadSeq;
+  S.jobId = id; S.job = null; S.loading = true;
+  syncSubmit();
   if (!keepMsg) $('msg').innerHTML = '';
-  $('jobcard').innerHTML = '<div class="muted"><span class="spinner"></span> กำลังโหลดงาน…</div>';
+  $('jobcard').innerHTML = '<div class="muted"><span class="spinner"></span> กำลังโหลดงาน ' + esc(id) + '…</div>';
   $('form').innerHTML = '';
   call('sfgGetJobInfo', id).then(function (info) {
+    if (seq !== S.loadSeq || id !== S.jobId) return; // คำตอบของงานที่ไม่ได้เลือกแล้ว
+    if (info && info.ok && info.id !== id) return;
+    S.loading = false;
     S.job = info;
     $('jobcard').innerHTML = cardHtml(info);
     if (info.ok) renderForm();
-  }).catch(function (e) { $('jobcard').innerHTML = '<div class="msg err">' + esc(e.message || e) + '</div>'; });
+    syncSubmit();
+  }).catch(function (e) {
+    if (seq !== S.loadSeq) return;
+    S.loading = false;
+    $('jobcard').innerHTML = '<div class="msg err">' + esc(e.message || e) + '</div>';
+    syncSubmit();
+  });
 }
 
 function cardHtml(j) {
@@ -262,14 +298,17 @@ function render() {
   $('actions').innerHTML = (f.noSubmit ? '' : '<button class="btn" id="submitBtn" data-label="' + esc(label) + '">' + esc(label) + '</button>') +
     '<span class="grow" id="status"></span>' + (BOOT.dialog ? '<button class="btn sec" onclick="google.script.host.close()">ปิด</button>' : '');
   if ($('submitBtn')) $('submitBtn').onclick = function () { doSubmit(); };
+  syncSubmit();
   if (JOB_MODES[S.mode]) { bindPicker(); if (!S.job) renderForm(); } else renderForm();
 }
 
 function renderForm() {
   var f = FORMS[S.mode];
-  if (JOB_MODES[S.mode] && S.mode !== 'console' && (!S.job || !S.job.ok)) { $('form').innerHTML = ''; return; }
+  S.formSeq++;
+  if (JOB_MODES[S.mode] && S.mode !== 'console' && (!S.job || !S.job.ok)) { $('form').innerHTML = ''; syncSubmit(); return; }
   $('form').innerHTML = f.html();
   if (f.bind) f.bind();
+  syncSubmit();
 }
 
 var FORMS = {};
@@ -283,14 +322,18 @@ FORMS.console = {
     var j = S.job;
     if (!j || !j.ok) return '<div class="hint">เลือกงานจากรายการ หรือคลิกแถวงานในตารางแล้วกด "แถวที่เลือก"</div>';
     var a = [];
+    var open = j.sq ? Math.max(0, j.sq.withSewer) + Math.max(0, j.sq.awaitingQC) + Math.max(0, j.sq.awaitingRework) : 0;
+    var settle = j.status === 'Cancelled' && j.process === 'SEW' && open > 0; // งานยกเลิกที่ยังมีของค้าง → สะสางได้
     if (j.status === 'Planned') a.push(['start', '▶ เริ่มงาน']);
     if (j.status !== 'Cancelled') a.push(j.process === 'SEW' ? ['receive', '📥 รับคืน / ผล QC'] : ['output', '✔ บันทึกผล / ปิดงาน']);
     if (j.process === 'SEW' && j.status !== 'Cancelled') { a.push(['send', '📤 ส่งเย็บ / ส่งแก้']); a.push(['returnPlan', '🗓 วันนัดรับคืน']); }
+    if (settle) { a.push(['receive', '📥 รับคืน / ผล QC (สะสางของค้าง)']); a.push(['send', '📤 ปรับยอดส่ง (สะสางของค้าง)']); }
     if (j.status !== 'Completed' && j.status !== 'Cancelled') {
       a.push(['issue', j.status === 'Blocked' ? '⚠ อัปเดต/ปลดปัญหา' : '⚠ แจ้งปัญหา']); a.push(['reschedule', '📅 เลื่อนแผน']); a.push(['cancel', '✕ ยกเลิกงาน']);
     }
     a.push(['void', '↩ ยกเลิกรายการผิด']);
-    return '<div class="sec-t">คำสั่งสำหรับ ' + esc(j.id) + '</div><div class="grid-acts">' +
+    return (settle ? '<div class="msg warn">งานนี้ถูกยกเลิกแล้วแต่ยังมีของค้าง ' + fmt(open) + ' ชิ้น — บันทึกรับคืน/ผล QC หรือปรับยอดส่ง (−) พร้อมเหตุผลเพื่อสะสาง</div>' : '') +
+      '<div class="sec-t">คำสั่งสำหรับ ' + esc(j.id) + '</div><div class="grid-acts">' +
       a.map(function (x) { return '<button class="btn sec small" data-go="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
       '<div class="hint" style="margin-top:10px">เคล็ดลับ: เปิดแผงนี้ค้างไว้ คลิกแถวงานในตาราง → กด "แถวที่เลือก" → เลือกคำสั่ง → กรอกจำนวน → บันทึก</div>';
   },
@@ -324,15 +367,15 @@ FORMS.output = {
       return fld('o_target', 'งานเย็บที่ตรวจ', sel('o_target', t.length ? t.map(function (x) { return opt(x.id, x.label, x.id === j.predId); }).join('') : opt('', 'ยังไม่มีชิ้นงานรอตรวจในล็อตนี้')), 'แสดงเฉพาะงานเย็บขั้นสุดท้ายที่มีชิ้นงานรอตรวจ', true) +
         '<div class="row">' + fld('o_pass', 'ผ่าน QC', inp('o_pass', '', 'number', 'min="0"')) + fld('o_fail', 'ไม่ผ่าน QC', inp('o_fail', '', 'number', 'min="0"')) + '</div>' +
         fld('o_failr', 'สาเหตุที่ไม่ผ่าน', inp('o_failr', '')) + fld('o_at', 'วันเวลาที่ตรวจ', inp('o_at', S.ctx.now, 'datetime-local')) +
-        chk('o_close', 'ปิดงาน QC นี้ (ตรวจครบแล้ว)', false) + fld('o_rem', 'หมายเหตุ', inp('o_rem', ''));
+        chk('o_close', 'ปิดงาน QC นี้', false) + fld('o_reason', 'เหตุผล (ถ้าปิดก่อนตรวจครบตามแผน)', inp('o_reason', '')) + fld('o_rem', 'หมายเหตุ', inp('o_rem', ''));
     }
     var left = Math.max(0, j.plannedQty - j.completedQty);
     return '<div class="row">' + fld('o_good', 'ทำได้ (ครั้งนี้)', inp('o_good', '', 'number', 'min="0" placeholder="เหลือ ' + fmt(left) + '"')) +
       fld('o_rej', 'เสีย (ครั้งนี้)', inp('o_rej', '', 'number', 'min="0"')) + '</div>' +
       fld('o_at', 'วันเวลาที่ได้ผลผลิต', inp('o_at', S.ctx.now, 'datetime-local')) + chk('o_close', 'ปิดงาน (เสร็จแล้ว)', false) +
       '<div class="hint" id="o_hint">สะสมแล้ว ' + fmt(j.completedQty) + ' / ' + fmt(j.plannedQty) + '</div>' +
-      '<div class="sec-t">ปรับยอด (เฉพาะกรณีบันทึกผิดหรือตรวจนับใหม่)</div><div class="row">' + fld('o_adj', 'ปรับยอด (+/−)', inp('o_adj', '', 'number')) +
-      fld('o_reason', 'เหตุผล', inp('o_reason', '')) + '</div>' + fld('o_rem', 'หมายเหตุ', inp('o_rem', ''));
+      fld('o_reason', 'เหตุผล (บังคับเมื่อปิดงานก่อนครบ หรือปรับยอด)', inp('o_reason', '')) +
+      '<div class="sec-t">ปรับยอด (เฉพาะกรณีบันทึกผิดหรือตรวจนับใหม่)</div>' + fld('o_adj', 'ปรับยอด (+/−)', inp('o_adj', '', 'number')) + fld('o_rem', 'หมายเหตุ', inp('o_rem', ''));
   },
   bind: function () {
     var j = S.job;
@@ -346,7 +389,7 @@ FORMS.output = {
   submit: function () {
     var j = S.job;
     if (j.process === 'SEW') return FORMS.receive.submit();
-    if (j.process === 'QC') return { fn: 'sfgRecordOutput', payload: { jobId: j.id, sewJobId: val('o_target'), passQty: num('o_pass'), failQty: num('o_fail'), failReason: val('o_failr'), entryDate: val('o_at'), close: val('o_close'), remark: val('o_rem') } };
+    if (j.process === 'QC') return { fn: 'sfgRecordOutput', payload: { jobId: j.id, sewJobId: val('o_target'), passQty: num('o_pass'), failQty: num('o_fail'), failReason: val('o_failr'), entryDate: val('o_at'), close: val('o_close'), reason: val('o_reason'), remark: val('o_rem') } };
     return { fn: 'sfgRecordOutput', payload: { jobId: j.id, goodQty: num('o_good'), rejectQty: num('o_rej'), adjustQty: num('o_adj'), reason: val('o_reason'), entryDate: val('o_at'), close: val('o_close'), remark: val('o_rem') } };
   }
 };
@@ -379,9 +422,11 @@ FORMS.issue = {
 FORMS.send = {
   submitLabel: 'บันทึกส่ง',
   html: function () {
-    var j = S.job, q = j.sq;
-    if (!S.tab) S.tab = q.awaitingRework > 0 && q.remainingToSend <= 0 ? 'REWORK_SEND' : 'SEND';
-    var h = tabsHtml([['SEND', 'ส่งเย็บ'], ['REWORK_SEND', 'ส่งแก้'], ['ADJUST_SEND', 'ปรับยอดส่ง']], S.tab);
+    var j = S.job, q = j.sq, cancelled = j.status === 'Cancelled';
+    if (cancelled) S.tab = 'ADJUST_SEND'; // งานยกเลิก: ส่งเพิ่มไม่ได้ ปรับยอดส่ง (−) เพื่อสะสางเท่านั้น
+    else if (!S.tab) S.tab = q.awaitingRework > 0 && q.remainingToSend <= 0 ? 'REWORK_SEND' : 'SEND';
+    var h = (cancelled ? '<div class="hint">งานนี้ถูกยกเลิกแล้ว — ใช้ได้เฉพาะปรับยอดส่ง (−) เพื่อสะสางชิ้นงานที่ไม่ได้เย็บ (ส่งเพิ่มไม่ได้)</div>' : '') +
+      tabsHtml(cancelled ? [['ADJUST_SEND', 'ปรับยอดส่ง']] : [['SEND', 'ส่งเย็บ'], ['REWORK_SEND', 'ส่งแก้'], ['ADJUST_SEND', 'ปรับยอดส่ง']], S.tab);
     if (S.tab === 'SEND') {
       var def = Math.max(0, Math.min(j.availableInput, j.plannedQty - q.sent));
       h += fld('sd_qty', 'จำนวนส่ง', inp('sd_qty', def || '', 'number', 'min="1"'), 'ชิ้นงานพร้อมจริง ' + fmt(j.availableInput) + ' · ยังไม่ได้ส่งตามแผน ' + fmt(Math.max(0, j.plannedQty - q.sent)), true);
@@ -390,7 +435,7 @@ FORMS.send = {
     } else if (S.tab === 'REWORK_SEND') {
       h += fld('sd_qty', 'จำนวนส่งแก้', inp('sd_qty', Math.max(0, q.awaitingRework) || '', 'number', 'min="1"'), 'ไม่ผ่าน QC รอส่งแก้ ' + fmt(Math.max(0, q.awaitingRework)) + ' ชิ้น', true);
     } else {
-      h += fld('sd_qty', 'ปรับยอดส่ง (+/−)', inp('sd_qty', '', 'number'), 'ใช้เมื่อนับจริงไม่ตรงกับที่บันทึก', true) + fld('sd_reason', 'เหตุผล', inp('sd_reason', ''), '', true);
+      h += fld('sd_qty', 'ปรับยอดส่ง (+/−)', inp('sd_qty', '', 'number'), cancelled ? 'ค้างที่ช่าง/ผู้รับเย็บ ' + fmt(Math.max(0, q.pendingSew)) + ' ชิ้น · ใส่ค่าติดลบสำหรับชิ้นที่ไม่ได้เย็บ' : 'ใช้เมื่อนับจริงไม่ตรงกับที่บันทึก', true) + fld('sd_reason', 'เหตุผล', inp('sd_reason', ''), '', true);
     }
     return h + fld('sd_at', 'วันเวลาที่ส่ง', inp('sd_at', S.ctx.now, 'datetime-local')) + (S.tab !== 'ADJUST_SEND' ? fld('sd_rem', 'หมายเหตุ', inp('sd_rem', '')) : '');
   },
@@ -403,14 +448,17 @@ FORMS.send = {
 FORMS.receive = {
   submitLabel: 'บันทึกรับคืน',
   html: function () {
-    var j = S.job, q = j.sq;
+    var j = S.job, q = j.sq, cancelled = j.status === 'Cancelled';
     if (!S.tab || ['RECEIVE', 'QC', 'REWORK_RECEIVE', 'SCRAP', 'ADJUST_RECEIVE'].indexOf(S.tab) < 0) S.tab = q.pendingSew > 0 ? 'RECEIVE' : (q.awaitingQC > 0 ? 'QC' : (q.inRework > 0 ? 'REWORK_RECEIVE' : 'RECEIVE'));
     var tabs = [['RECEIVE', 'รับคืน'], ['REWORK_RECEIVE', 'รับงานแก้คืน'], ['ADJUST_RECEIVE', 'ปรับยอด']];
     if (j.isFinal) tabs.splice(1, 0, ['QC', 'ผลตรวจ QC']), tabs.splice(3, 0, ['SCRAP', 'ตัดเป็นของเสีย']);
     var h = tabsHtml(tabs, S.tab), qcBox = j.isFinal ? '<div class="sec-t">ตรวจ QC ตอนรับคืน (ถ้ามี)</div><div class="row">' + fld('rc_pass', 'ผ่าน', inp('rc_pass', '', 'number', 'min="0"')) + fld('rc_fail', 'ไม่ผ่าน', inp('rc_fail', '', 'number', 'min="0"')) + '</div>' + fld('rc_failr', 'สาเหตุที่ไม่ผ่าน', inp('rc_failr', '')) : '<div class="hint">งานนี้เป็นขั้นตอนเย็บกลางทาง — ชิ้นงานที่รับคืนจะส่งต่อขั้นถัดไป</div>';
     if (S.tab === 'RECEIVE') {
       h += fld('rc_qty', 'จำนวนรับคืน', inp('rc_qty', Math.max(0, q.pendingSew) || '', 'number', 'min="1"'), 'ค้างที่ช่าง/ผู้รับเย็บ ' + fmt(Math.max(0, q.pendingSew)) + ' · รับคืนแล้ว ' + fmt(q.received) + '/' + fmt(j.plannedQty), true) + qcBox +
-        chk('rc_close', 'ปิดงานแม้รับคืนไม่ครบตามแผน (ต้องระบุเหตุผล)', false) + fld('rc_reason', 'เหตุผล (ถ้าปิดงานก่อนครบ)', inp('rc_reason', ''));
+        (cancelled ? '<div class="hint">งานนี้ถูกยกเลิกแล้ว — บันทึกรับคืนเพื่อสะสางของค้างเท่านั้น (ไม่ต้องปิดงาน)</div>' :
+        chk('rc_close', 'ปิดงานเย็บนี้', false) +
+        '<div class="hint">ปิดได้เมื่อไม่มีของค้างที่ช่าง/รอแก้ · ถ้าปิดโดยไม่รับคืนเพิ่ม ให้ลบจำนวนรับคืนเป็นว่าง · ปิดก่อนครบตามแผนต้องระบุเหตุผล (ชิ้นที่ไม่ได้เย็บให้บันทึก ปรับยอดส่ง − ก่อน)</div>') +
+        fld('rc_reason', 'เหตุผล (ปิดงานก่อนครบ / ปรับยอด)', inp('rc_reason', ''));
     } else if (S.tab === 'QC') {
       h += '<div class="row">' + fld('rc_pass', 'ผ่าน QC', inp('rc_pass', Math.max(0, q.awaitingQC) || '', 'number', 'min="0"')) + fld('rc_fail', 'ไม่ผ่าน QC', inp('rc_fail', '', 'number', 'min="0"')) + '</div>' +
         '<div class="hint">รอตรวจ ' + fmt(Math.max(0, q.awaitingQC)) + ' ชิ้น · ไม่ผ่าน → ส่งแก้ได้ที่ "บันทึกส่งเย็บ > ส่งแก้"</div>' + fld('rc_failr', 'สาเหตุที่ไม่ผ่าน', inp('rc_failr', ''));
@@ -464,7 +512,9 @@ FORMS.reschedule = {
       $('rs_hint').textContent = 'เลื่อนทั้งช่วงตามเวลานาฬิกา — ตรวจสอบช่วงพัก/วันหยุดอีกครั้ง หรือใช้ปุ่มคำนวณจากเวลามาตรฐาน';
     };
     if ($('rs_std')) $('rs_std').onclick = function () {
+      var fs = S.formSeq;
       call('sfgSuggestEnd', { resId: val('rs_res'), start: val('rs_s'), qty: j.plannedQty, batchId: j.batchId, process: j.process }).then(function (r) {
+        if (fs !== S.formSeq || !$('rs_hint')) return; // ฟอร์มถูกวาดใหม่แล้ว
         if (!r.ok) { $('rs_hint').textContent = r.message; return; }
         $('rs_e').value = r.end; $('rs_hint').textContent = 'ใช้เวลา ' + r.minutes + ' นาที (' + r.source + ')';
       });
@@ -715,7 +765,9 @@ FORMS.job = {
       b.onclick = function () {
         var i = +b.getAttribute('data-calc'), p = 'ja' + i + '_';
         $(p + 'hint').innerHTML = '<span class="spinner"></span> กำลังคำนวณ…';
+        var fs = S.formSeq;
         call('sfgSuggestEnd', { resId: val(p + 'res'), start: val(p + 'start'), qty: num(p + 'qty'), batchId: val('jb_batch'), process: jf.process, minutes: num(p + 'min') }).then(function (r) {
+          if (fs !== S.formSeq || !$(p + 'hint')) return; // ฟอร์มถูกวาดใหม่แล้ว
           if (!r.ok) { $(p + 'hint').textContent = r.message; return; }
           $(p + 'end').value = r.end;
           $(p + 'hint').textContent = 'ใช้เวลา ' + r.minutes + ' นาที · ' + r.source + ' · คิดตามเวลาทำงานของช่าง (ข้ามพัก/วันหยุด)';

@@ -41,6 +41,22 @@ function sfgAddAvailability(p) {
     if ((tf && !tt) || (!tf && tt)) fail_('ระบุเวลาให้ครบทั้งเริ่มและสิ้นสุด (หรือเว้นว่างทั้งคู่ = ทั้งวัน)');
     if (tf && parseHHMM_(tt) <= parseHHMM_(tf)) fail_('เวลาสิ้นสุดต้องหลังเวลาเริ่ม');
     if (type === 'OVERTIME' && !tf) fail_('OT ต้องระบุช่วงเวลา');
+    // ลา/ไม่พร้อม ชนะ OT เสมอ: เตือนเมื่อบันทึก OT ทับวันลา หรือบันทึกลาทับ OT ที่มีอยู่
+    var dF = dayOf_(toLM_(from)), dT = dayOf_(toLM_(to));
+    var tFm = tf ? parseHHMM_(tf) : 0, tTm = tt ? parseHHMM_(tt) : DAY_MIN;
+    ctx.m.avail.forEach(function (a) {
+      if (a.dayTo < dF || a.dayFrom > dT) return;
+      var aF = a.tFrom === null ? 0 : a.tFrom, aT = (a.tFrom === null || a.tTo === null) ? DAY_MIN : a.tTo;
+      if (!overlaps_(tFm, tTm, aF, aT)) return;
+      var sameRes = resId === 'ALL' || a.resId === 'ALL' || a.resId === resId;
+      if (!sameRes) return;
+      if (type === 'OVERTIME' && (a.type === 'LEAVE' || a.type === 'UNAVAILABLE')) {
+        ctx.warnings.push('OT นี้ทับช่วง' + (AVAIL_TH[a.type] || a.type) + ' (' + a.id + ' ' + fmtDM_(a.dayFrom) + ') — ระบบไม่นับ OT ช่วงที่ลา/ไม่พร้อม จนกว่าจะแก้หรือลบรายการ' + (AVAIL_TH[a.type] || a.type) + 'นั้น');
+      }
+      if ((type === 'LEAVE' || type === 'UNAVAILABLE') && a.type === 'OVERTIME') {
+        ctx.warnings.push('ช่วงนี้มี OT (' + a.id + ' ' + fmtDM_(a.dayFrom) + ') — OT ที่ทับช่วง' + (AVAIL_TH[type] || type) + 'จะไม่ถูกนับเป็นเวลาทำงาน');
+      }
+    });
     var id = nextId_('AV-', 4, idSet_('availability'));
     appendRows_('availability', [{
       entryId: id, resourceId: resId, type: type, dateFrom: from, dateTo: to, timeFrom: tf, timeTo: tt,
@@ -172,8 +188,9 @@ function sfgGetContext(mode) {
         })
       };
     }),
-    jobs: m.jobList.filter(function (j) { return j.active || (j.ae !== null && j.ae >= recentCut) || (j.process === 'SEW' && j.sq.awaitingQC > 0); })
-      .map(function (j) { return { id: j.id, label: jobLabel_(m, j), process: j.process, status: j.status, batchId: j.batchId, resId: j.resId, external: j.external, active: j.active }; }),
+    // งานเย็บที่ยังมีของค้าง (รวมงานที่ยกเลิก/ปิดไปแล้ว) ต้องเลือกได้เสมอ เพื่อบันทึกรับคืน/ผล QC/ปรับยอดสะสางของค้าง
+    jobs: m.jobList.filter(function (j) { return j.active || (j.ae !== null && j.ae >= recentCut) || sewOpenQty_(j) > 0; })
+      .map(function (j) { return { id: j.id, label: jobLabel_(m, j), process: j.process, status: j.status, batchId: j.batchId, resId: j.resId, external: j.external, active: j.active, open: sewOpenQty_(j) }; }),
     calendars: Object.keys(m.cal),
     settings: data.settings,
     stdCalendar: (function () {

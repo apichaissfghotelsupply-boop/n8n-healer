@@ -6,8 +6,8 @@
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.0.0';
-var SCHEMA_VERSION = 1;
+var APP_VERSION = '1.1.0';
+var SCHEMA_VERSION = 2;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
 var SH = {
@@ -128,6 +128,7 @@ var SCHEMA = {
       ['Confirmed Return Date', 'date', 'งานภายนอก: วันคืนที่ผู้รับเย็บยืนยัน (ว่าง = รอยืนยัน)', 'USER'],
       ['Time Is Estimate', 'bool', 'TRUE = เวลาที่ใช้เป็นค่าประมาณของผู้วางแผน (ไม่มีเวลามาตรฐาน)', 'USER'],
       ['Job Note', 'text', 'หมายเหตุงาน', 'USER'],
+      ['Close Reason', 'text', 'เหตุผลการปิดงานก่อนครบจำนวน (บังคับเมื่อปิดงานก่อนครบ)', 'USER'],
       ['Previous Status', 'text', 'สถานะก่อนติดปัญหา (ใช้คืนสถานะเมื่อแก้ปัญหาแล้ว)', 'SYS'],
       ['Is Demo', 'bool', 'TRUE = ข้อมูลตัวอย่าง', 'SYS'],
       ['Created At', 'datetime', 'เวลาที่สร้าง', 'SYS'],
@@ -352,7 +353,12 @@ var FLAG = {
   OVER_ALLOC: { code: 'OVER_ALLOC', th: 'จัดสรรเกินจำนวนล็อต', sev: 2 },
   DUE_TODAY: { code: 'DUE_TODAY', th: 'ครบกำหนดวันนี้', sev: 1 },
   UNCONFIRMED: { code: 'UNCONFIRMED', th: 'รอยืนยันวันคืน', sev: 1 },
-  REWORK: { code: 'REWORK', th: 'มีงานแก้ค้าง', sev: 1 }
+  REWORK: { code: 'REWORK', th: 'มีงานแก้ค้าง', sev: 1 },
+  OPEN_QTY: { code: 'OPEN_QTY', th: 'ปิดงานแล้วแต่ยังมีของค้าง', sev: 3 },
+  SHORT_CLOSE: { code: 'SHORT_CLOSE', th: 'ปิดงานก่อนครบโดยไม่มีเหตุผล', sev: 2 },
+  INPUT_SHORT: { code: 'INPUT_SHORT', th: 'ชิ้นงานจากขั้นก่อนไม่พอตามแผน', sev: 2 },
+  ORDER_CANCELLED: { code: 'ORDER_CANCELLED', th: 'ใบสั่งผลิตถูกยกเลิกแต่งานยังเปิด', sev: 3 },
+  DATE_ORDER: { code: 'DATE_ORDER', th: 'วันคืนอยู่ก่อนวันส่ง', sev: 2 }
 };
 
 /** สี (ตาม Color Palette ที่กำหนด) */

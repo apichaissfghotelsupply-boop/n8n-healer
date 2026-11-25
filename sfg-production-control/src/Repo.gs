@@ -83,35 +83,93 @@ function appendWithTable_(tb, objs) {
   return { start: start, data: data };
 }
 
+/* ---------------- Unit of Work: เขียนทั้งหมดหรือไม่เขียนเลย ----------------
+ * ระหว่างคำสั่งจากฟอร์ม (runAction_) การเขียนทุกครั้งถูกเก็บไว้ในคิวก่อน และ cache ในหน่วยความจำถูกอัปเดตทันที
+ * (โค้ดส่วนถัดไปจึงเห็นค่าล่าสุด) — เมื่อคำสั่งทำงานจบโดยไม่มี error จึงเขียนลงชีตจริงตามลำดับ (commit)
+ * ถ้ามี error ระหว่างทาง คิวทั้งหมดถูกทิ้ง (rollback) → ไม่มีการบันทึกบางส่วน
+ */
+var __uow = null;
+
+function beginUow_() { __uow = { ops: [], rowWrites: {} }; }
+function inUow_() { return __uow !== null; }
+function rollbackUow_() { __uow = null; clearTableCache_(); }
+function commitUow_() {
+  var u = __uow;
+  __uow = null;
+  if (!u) return 0;
+  for (var i = 0; i < u.ops.length; i++) u.ops[i]();
+  return u.ops.length;
+}
+/** งานเขียนอื่น ๆ (เช่น เพิ่มชื่อลูกค้าลงรายการ) ให้รอ commit พร้อมกัน */
+function deferWrite_(fn) { if (__uow) __uow.ops.push(fn); else fn(); }
+
+function appendData_(tb, data) {
+  var sh = tb.sh;
+  var start = Math.max(sh.getLastRow(), 1) + 1;
+  var need = start + data.length - 1;
+  if (need > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows() + 50);
+  sh.getRange(start, 1, data.length, tb.width).setValues(data);
+  return start;
+}
+
 /** เพิ่มหลายแถวในครั้งเดียว (และอัปเดต cache ของการทำงานรอบนี้) */
 function appendRows_(t, objs) {
   if (!objs || !objs.length) return;
   var tb = tableOf_(t);
-  var res = appendWithTable_(tb, objs);
   var cache = __tableCache[t];
+  var data = objs.map(function (o) { return toRowArray_(tb, o); });
+  var start;
+  if (__uow) {
+    start = cache.nextRow || (Math.max(tb.sh.getLastRow(), 1) + 1);
+    cache.nextRow = start + data.length;
+    __uow.ops.push(function () { appendData_(tb, data); });
+  } else {
+    start = appendData_(tb, data);
+  }
   for (var i = 0; i < objs.length; i++) {
-    var copy = {}; for (var k in tb.col) copy[k] = res.data[i][tb.col[k]];
-    copy._row = res.start + i;
+    var copy = {}; for (var k in tb.col) copy[k] = data[i][tb.col[k]];
+    copy._row = start + i;
     cache.rows.push(copy);
   }
 }
 
-/** แก้ไขบางฟิลด์ของแถวเดียว (อ่านค่าปัจจุบันจาก cache แล้วเขียนทั้งแถวครั้งเดียว) */
+/** แก้ไขบางฟิลด์ของแถวเดียว (อ่านค่าปัจจุบันจาก cache แล้วเขียนทั้งแถวครั้งเดียว — แก้แถวเดิมซ้ำในคำสั่งเดียวกันจะรวมเป็นการเขียนครั้งเดียว) */
 function updateRow_(t, rowObj, changes) {
-  var tb = tableOf_(t);
+  var tb = tableOf_(t), cache = __tableCache[t];
+  if (__uow && cache && cache.deletedPending) throw new Error('ภายในระบบ: แก้แถวหลังลบแถวของตาราง ' + t + ' ในคำสั่งเดียวกันไม่ได้');
   var base = new Array(tb.width);
   for (var k in tb.col) base[tb.col[k]] = rowObj[k];
   var arr = toRowArray_(tb, changes, base);
-  tb.sh.getRange(rowObj._row, 1, 1, tb.width).setValues([arr]);
   for (var c in changes) if (tb.col[c] !== undefined) rowObj[c] = changes[c];
+  var r = rowObj._row;
+  if (__uow) {
+    var key = t + ':' + r;
+    var first = !__uow.rowWrites[key];
+    __uow.rowWrites[key] = arr;
+    if (first) {
+      var u = __uow;
+      u.ops.push(function () { tb.sh.getRange(r, 1, 1, tb.width).setValues([u.rowWrites[key]]); });
+    }
+  } else {
+    tb.sh.getRange(r, 1, 1, tb.width).setValues([arr]);
+  }
 }
 
-/** ลบแถว (ใช้กับแผนรับคืนรายงวดและการลบ DEMO เท่านั้น) — ลบจากล่างขึ้นบน */
+/** ลบแถว (ใช้กับแผนรับคืนรายงวดและปฏิทินเท่านั้น) — ลบจากล่างขึ้นบน */
 function deleteRows_(t, rowObjs) {
   var tb = tableOf_(t);
   var rows = rowObjs.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
-  for (var i = 0; i < rows.length; i++) tb.sh.deleteRow(rows[i]);
-  delete __tableCache[t];
+  var exec = function () { for (var i = 0; i < rows.length; i++) tb.sh.deleteRow(rows[i]); };
+  if (__uow) {
+    var cache = __tableCache[t];
+    cache.nextRow = (cache.nextRow || (Math.max(tb.sh.getLastRow(), 1) + 1)) - rows.length;
+    cache.rows = cache.rows.filter(function (r) { return rowObjs.indexOf(r) < 0; });
+    cache.deletedPending = true;
+    __uow.ops.push(exec);
+  } else {
+    exec();
+    delete __tableCache[t];
+  }
 }
 
 /** ค่าตั้งระบบ {KEY: value} */

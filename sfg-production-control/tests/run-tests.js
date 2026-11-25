@@ -9,7 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const { createGlobals, localDate } = require('./gas-mock');
 
-const SRC = path.join(__dirname, '..', 'src');
+const SRC = process.env.SFG_SRC || path.join(__dirname, '..', 'src');
+const LABEL = process.argv[2] || '';
 const OUT = path.join(__dirname, 'output');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -454,12 +455,14 @@ test('X5', 'ฟอร์ม (Sidebar): template, ข้อมูลตั้ง�
   ok(/var BOOT = \{"mode":"start","jobId":"JOB-\d+"/.test(html), 'ฟอร์มรับ Job ID จากแถวที่เลือก');
   // คลิกช่องตัวบล็อกงาน (ไม่ใช่หัวบล็อก) ในตารางตัด → ต้องได้งานของบล็อกนั้น ไม่ใช่งานของช่างคนอื่นในแถวเดียวกัน
   setControl('01 ตารางตัด', 'B3', localDate(2026, 11, 24));
-  const cs = sheet('01 ตารางตัด'), col1 = colOfHeader('01 ตารางตัด', 6, /CUT-01/), r10 = rowOfTime('01 ตารางตัด', '10:00', 12);
+  // หมายเหตุ v1.1: งานนี้ถูกปิดงานใน T13 เวลา 10:00 → บล็อกแสดงตามเวลาจริง 08:40–10:00 จึงคลิกช่อง 09:30 ซึ่งอยู่ในบล็อก
+  const cs = sheet('01 ตารางตัด'), col1 = colOfHeader('01 ตารางตัด', 6, /CUT-01/), r10 = rowOfTime('01 ตารางตัด', '09:30', 12);
   const headId = /JOB-\d+/.exec(String(grid('01 ตารางตัด')[rowOfTime('01 ตารางตัด', '08:30', 12) - 1][col1 - 1]))[0];
   ss.setActiveSheet(cs); cs.setActiveRange(cs.getRange(r10, col1));
   eq(C.selectedJobId_(), headId, 'คลิกกลางบล็อกงานในตารางตัด → ได้ Job ID ของบล็อกนั้น');
   cs.setActiveRange(cs.getRange(rowOfTime('01 ตารางตัด', '13:00', 12), col1));
   eq(C.selectedJobId_(), '', 'คลิกช่องว่าง → ไม่เลือกงานใด');
+  eq(String(grid('01 ตารางตัด')[rowOfTime('01 ตารางตัด', '10:30', 12) - 1][col1 - 1]), 'ว่าง', 'งานที่ปิดแล้ว 10:00 คืนเวลาที่เหลือเป็น "ว่าง" (ตารางใช้เวลาจริง)');
   const ctx = C.sfgGetContext('job');
   ok(ctx.resources.length >= 10 && ctx.lists.productTypes.length > 0 && ctx.orders.length > 0, 'ข้อมูลตั้งต้นของฟอร์มครบ');
   const m = model();
@@ -576,6 +579,6 @@ const summary = { PASS: 0, FAIL: 0, 'NOT RUN': 0 };
 results.forEach((r) => { summary[r.status] = (summary[r.status] || 0) + 1; });
 const checks = results.reduce((a, r) => a + r.checks.length, 0);
 console.log(`\nสรุป: ผ่าน ${summary.PASS} · ไม่ผ่าน ${summary.FAIL} · ไม่ได้รัน ${summary['NOT RUN']} · ตรวจย่อยทั้งหมด ${checks} ข้อ`);
-fs.writeFileSync(path.join(OUT, 'test-results.json'), JSON.stringify({ runAt: new Date().toISOString(), referenceNow: '2026-11-24T10:00+07:00', node: process.version, summary, results }, null, 2));
+fs.writeFileSync(path.join(OUT, 'test-results' + (LABEL ? '-' + LABEL : '') + '.json'), JSON.stringify({ runAt: new Date().toISOString(), referenceNow: '2026-11-24T10:00+07:00', node: process.version, src: SRC, summary, results }, null, 2));
 module.exports = { C };
 if (summary.FAIL) process.exitCode = 1;

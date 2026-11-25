@@ -109,7 +109,8 @@ function dayProfile_(m, resId, day) {
       prof.breaks.push([base + t.breaks[b][0], base + t.breaks[b][1]]);
     }
   }
-  var ots = [];
+  // ลำดับการคำนวณ: เวลาปฏิทิน − วันหยุด → + OT (อนุมัติทำงานวันหยุด/ล่วงเวลา) → − ลา/ไม่พร้อม (ลาและช่วงไม่พร้อมชนะ OT เสมอ)
+  var ots = [], personal = [];
   for (var i = 0; i < m.avail.length; i++) {
     var a = m.avail[i];
     if (day < a.dayFrom || day > a.dayTo) continue;
@@ -117,14 +118,13 @@ function dayProfile_(m, resId, day) {
     var s = a.tFrom === null ? base : base + a.tFrom;
     var e = (a.tFrom === null || a.tTo === null) ? base + DAY_MIN : base + a.tTo;
     if (e <= s) continue;
-    if (a.type === 'OVERTIME') { ots.push([s, e, a]); continue; }
-    win = ivSubtract_(win, s, e);
+    if (a.type === 'OVERTIME') { if (a.tFrom !== null) ots.push([s, e]); continue; }
     prof.blocks.push({ s: s, e: e, type: a.type, reason: a.reason });
+    if (a.type === 'HOLIDAY') win = ivSubtract_(win, s, e);
+    else personal.push([s, e]);
   }
-  for (var o = 0; o < ots.length; o++) {
-    if (ots[o][2].tFrom === null) continue; // OT ต้องระบุเวลา
-    win = ivUnion_(win, ots[o][0], ots[o][1]);
-  }
+  for (var o = 0; o < ots.length; o++) win = ivUnion_(win, ots[o][0], ots[o][1]);
+  for (var q = 0; q < personal.length; q++) win = ivSubtract_(win, personal[q][0], personal[q][1]);
   prof.windows = win;
   m.profileCache[key] = prof;
   return prof;
@@ -173,7 +173,8 @@ function calendarIssue_(m, resId, s, e) {
     if (wins[i][0] <= s && s < wins[i][1]) startOk = true;
     if (wins[i][0] < e && e <= wins[i][1]) endOk = true;
   }
-  var blocks = blocksBetween_(m, resId, s, e);
+  // ทับวันลา/ช่วงไม่พร้อมของคนนี้ = ปัญหาเสมอ · วันหยุดบริษัทที่อยู่กลางงานข้ามวัน = ปกติ (เวลาทำงานข้ามวันหยุดให้เอง)
+  var blocks = blocksBetween_(m, resId, s, e).filter(function (x) { return x.type !== 'HOLIDAY'; });
   if (blocks.length) {
     var b = blocks[0];
     issues.push('ทับช่วง' + (AVAIL_TH[b.type] || b.type) + ' ' + fmtDM_(dayOf_(b.s)) + (b.reason ? ' (' + b.reason + ')' : ''));
@@ -262,9 +263,10 @@ function capacityDay_(m, resId, day) {
   var seenPairs = {};
   for (var i = 0; i < jobs.length; i++) {
     var j = jobs[i];
-    if (j.status === JS.CANCELLED || j.s === null || j.e === null || j.e <= j.s) continue;
-    if (!overlaps_(j.s, j.e, base, end)) continue;
-    out.planned += bookedMinutesOnDay_(m, resId, j.s, j.e, day);
+    // ใช้ช่วงเวลาที่ใช้ทรัพยากรจริง (งานเสร็จแล้ว = เวลาจริง) ให้ตรงกับตารางเวลา
+    if (j.status === JS.CANCELLED || j.external || j.os === null || j.oe === null || j.oe <= j.os) continue;
+    if (!overlaps_(j.os, j.oe, base, end)) continue;
+    out.planned += bookedMinutesOnDay_(m, resId, j.os, j.oe, day);
     out.jobs.push(j);
     out.planned_jobs++;
     if (j.status === JS.COMPLETED) out.completed++;

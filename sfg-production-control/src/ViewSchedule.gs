@@ -6,10 +6,15 @@
 
 var GRID_COL_W = 172;
 
+/** งานที่ใช้ทรัพยากรในวันนั้น (ใช้ช่วงเวลาจริงของงานที่เสร็จแล้ว — ตรงกับกำลังการผลิตและการตรวจเวลาซ้อน) */
+function onDayOcc_(j, base) {
+  return j.status !== JS.CANCELLED && !j.external && j.os !== null && j.oe !== null && j.oe > j.os && overlaps_(j.os, j.oe, base, base + DAY_MIN);
+}
+
 /** คอลัมน์ทรัพยากรของตารางรายวัน */
 function scheduleColumns_(m, day, focus, filterRes) {
   var base = day * DAY_MIN, cols = [];
-  var onDay = function (j) { return j.status !== JS.CANCELLED && j.s !== null && j.e !== null && overlaps_(j.s, j.e, base, base + DAY_MIN); };
+  var onDay = function (j) { return onDayOcc_(j, base); };
   m.resList.forEach(function (r) {
     if (r.external || (filterRes && filterRes !== r.id)) return;
     var mine = (m.jobsByRes[r.id] || []).filter(onDay);
@@ -32,20 +37,26 @@ function groupByKeys_(arr, key) {
   return out;
 }
 
+/** ข้อความช่วงเวลาของงานในวันที่แสดง (งานเสร็จแล้วแสดงเวลาจริง) */
+function timeRangeText_(j, day) {
+  var base = day * DAY_MIN;
+  var sTxt = j.os < base ? fmtLM_(j.os) : fmtHHMM_(minOfDay_(j.os));
+  var eTxt = j.oe > base + DAY_MIN ? fmtLM_(j.oe) : fmtHHMM_(minOfDay_(j.oe));
+  return sTxt + '–' + eTxt + (j.status === JS.COMPLETED && j.ae !== null ? ' (เวลาจริง)' : '');
+}
+
 /** ข้อความในบล็อกงาน แบ่งตามจำนวนช่องที่มี */
-function blockLines_(m, j, focus, runLen, cont, day) {
+function blockLines_(m, j, focus, runLen, cont, day, offcal) {
   var icon = { 'Planned': '○', 'In Progress': '▶', 'Completed': '✓', 'Blocked': '■', 'Waiting Material': '◷', 'Cancelled': '✕' }[j.dispStatus] || '○';
   var proc = j.process !== focus ? '[' + PROCESS_TH[j.process] + '] ' : '';
-  var head = (cont ? '↳ ' : icon + ' ') + proc + j.id + ' · ' + j.pdnId;
-  var base = day * DAY_MIN;
-  var sTxt = j.s < base ? fmtLM_(j.s) : fmtHHMM_(minOfDay_(j.s));
-  var eTxt = j.e > base + DAY_MIN ? fmtLM_(j.e) : fmtHHMM_(minOfDay_(j.e));
+  var head = (offcal ? '⚠ ' : '') + (cont ? '↳ ' : icon + ' ') + proc + j.id + ' · ' + j.pdnId;
   var lines = [head, customerText_(m, j),
     productText_(m, j) + ' ×' + fmtQty_(j.plannedQty) + ' ' + unitText_(m, j) + (j.process === 'SEW' && j.step && j.step !== 'เย็บครบทุกขั้นตอน' ? ' · ' + j.step : ''),
-    sTxt + '–' + eTxt + ' · ' + (JOB_STATUS_TH[j.dispStatus] || j.dispStatus).replace(/^\S+\s/, '') + (j.timeEstimate ? ' (เวลาประมาณ)' : '')];
+    timeRangeText_(j, day) + ' · ' + (JOB_STATUS_TH[j.dispStatus] || j.dispStatus).replace(/^\S+\s/, '') + (j.timeEstimate ? ' (เวลาประมาณ)' : '')];
   if (j.process !== 'SEW' && j.completedQty > 0 && j.active) lines[3] += ' · ทำได้ ' + fmtQty_(j.completedQty);
   if (j.process === 'SEW' && j.sq.sent > 0) lines[3] += ' · รับคืน ' + fmtQty_(j.sq.received) + '/' + fmtQty_(j.sq.sent);
   var ft = flagText_(j, 2);
+  if (offcal && !ft) ft = '⚠ นอกปฏิทินทำงาน';
   if (ft) lines.splice(3, 0, ft); // ลำดับ: งาน · ลูกค้า · สินค้า · ธงเตือน · เวลา/สถานะ
   if (runLen >= lines.length) return { lines: lines, flagLine: ft ? 3 : -1 };
   if (runLen === 1) return { lines: [lines[0] + ' · ' + lines[1].replace(' (DEMO)', '') + ' · ' + lines[2]], flagLine: -1 };
@@ -55,7 +66,11 @@ function blockLines_(m, j, focus, runLen, cont, day) {
 }
 
 /**
- * วาดตารางรายวัน
+ * วาดตารางรายวัน — ใช้ข้อมูลชุดเดียวกับส่วนคำนวณ:
+ *  - ตำแหน่งงาน = ช่วงเวลาที่ใช้ทรัพยากรจริง (งานเสร็จแล้วใช้เวลาจริง)
+ *  - ช่อง "⚠ ซ้อน" แสดงเฉพาะคู่ที่ส่วนคำนวณตรวจพบว่าซ้อนจริง
+ *  - ช่วงพัก/วันหยุด/วันลา/นอกเวลา แสดงเป็นเวลาไม่ทำงาน (พร้อมหมายเหตุว่างานใดคร่อมอยู่) ไม่ระบายเป็นเวลาทำงาน
+ *  - งานที่วางทั้งหมดอยู่นอกปฏิทิน (เช่น ทั้งงานอยู่ในวันหยุด) ยังมองเห็นเป็นบล็อกสีเตือน
  * @return {number} แถวถัดไปที่ว่าง
  */
 function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
@@ -64,7 +79,11 @@ function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
   cols.forEach(function (c) {
     var prof = dayProfile_(m, c.resId, day);
     prof.windows.forEach(function (w) { st = Math.min(st, w[0] - base); en = Math.max(en, w[1] - base); });
-    c.jobs.forEach(function (j) { st = Math.min(st, Math.max(0, j.s - base)); en = Math.max(en, Math.min(DAY_MIN, j.e - base)); });
+    c.jobs.forEach(function (j) {
+      if (bookedMinutesOnDay_(m, c.resId, j.os, j.oe, day) > 0 || hasFlag_(j, 'OFF_CAL')) {
+        st = Math.min(st, Math.max(0, j.os - base)); en = Math.max(en, Math.min(DAY_MIN, j.oe - base));
+      }
+    });
   });
   st = Math.max(0, Math.floor(st / slot) * slot);
   en = Math.min(DAY_MIN, Math.ceil(en / slot) * slot);
@@ -89,17 +108,22 @@ function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
     } else {
       for (var z = 1; z <= 4; z++) cv.set(top + z, col, '–', ST.tdc);
     }
-    var sorted = c.jobs.slice().sort(function (a, b) { return a.s - b.s; });
+    var sorted = c.jobs.slice().sort(function (a, b) { return a.os - b.os; });
     var txt = '–';
     if (isToday) {
-      var cur = sorted.filter(function (j) { return j.s <= m.nowLM && m.nowLM < j.e && j.active; })[0];
-      var nxt = sorted.filter(function (j) { return j.s > m.nowLM && j.active; })[0];
-      txt = (cur ? '▶ ' + cur.id : 'ว่าง') + ' / ' + (nxt ? nxt.id + ' ' + fmtHHMM_(minOfDay_(nxt.s)) : '–');
-    } else if (sorted.length) txt = sorted[0].id + ' ' + fmtHHMM_(minOfDay_(Math.max(sorted[0].s, base)));
+      var cur = sorted.filter(function (j) { return j.os <= m.nowLM && m.nowLM < j.oe && j.active; })[0];
+      var nxt = sorted.filter(function (j) { return j.os > m.nowLM && j.active; })[0];
+      txt = (cur ? '▶ ' + cur.id : 'ว่าง') + ' / ' + (nxt ? nxt.id + ' ' + fmtHHMM_(minOfDay_(nxt.os)) : '–');
+    } else if (sorted.length) txt = sorted[0].id + ' ' + fmtHHMM_(minOfDay_(Math.max(sorted[0].os, base)));
     cv.set(top + 5, col, txt, { fs: 8, ha: 'center', wrap: 'WRAP' });
   });
   cv.heights[top] = 38;
   var g0 = top + 6;
+
+  // คู่ที่ซ้อนจริงตามส่วนคำนวณ
+  var pairKey = function (a, b) { return a < b ? a + '|' + b : b + '|' + a; };
+  var cpairs = {};
+  m.conflictPairs.forEach(function (p) { cpairs[pairKey(p.a, p.b)] = p; });
 
   // ช่องเวลา
   for (var k = 0; k < nSlots; k++) {
@@ -109,56 +133,68 @@ function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
   cols.forEach(function (c, ci) {
     var col = 2 + ci, prof = dayProfile_(m, c.resId, day);
     var tpl = prof.template;
+    var workToday = {};
+    c.jobs.forEach(function (j) { workToday[j.id] = bookedMinutesOnDay_(m, c.resId, j.os, j.oe, day) > 0; });
     var slots = [];
     for (var k2 = 0; k2 < nSlots; k2++) {
       var a = base + st + k2 * slot, b = a + slot;
-      var list = c.jobs.filter(function (j) { return overlaps_(j.s, j.e, a, b); });
+      var list = c.jobs.filter(function (j) { return overlaps_(j.os, j.oe, a, b); });
+      var slotWork = ivOverlap_(a, b, prof.windows) > 0;
       var conflict = null;
       for (var x = 0; x < list.length && !conflict; x++) for (var y = x + 1; y < list.length; y++) {
-        var os = Math.max(list[x].s, list[y].s), oe = Math.min(list[x].e, list[y].e);
-        if (os < oe && overlaps_(os, oe, a, b)) { conflict = list; break; }
+        var cp = cpairs[pairKey(list[x].id, list[y].id)];
+        if (cp && cp.s !== null && overlaps_(cp.s, cp.e, a, b)) { conflict = [list[x], list[y]]; break; }
       }
       if (conflict) { slots.push({ type: 'conflict', jobs: conflict }); continue; }
-      if (list.length) {
-        var best = list[0], bestOv = -1;
-        list.forEach(function (j) { var ov = Math.min(j.e, b) - Math.max(j.s, a); if (ov > bestOv) { best = j; bestOv = ov; } });
-        slots.push({ type: 'job', job: best, others: list.filter(function (j) { return j !== best; }) });
+      var shown = list.filter(function (j) { return slotWork || (!workToday[j.id] && hasFlag_(j, 'OFF_CAL')); });
+      if (shown.length) {
+        var best = null, bestKey = null;
+        shown.forEach(function (j) {
+          var ov = Math.min(j.oe, b) - Math.max(j.os, a);
+          var key = (j.active ? 1 : 0) * 100000 + ov;
+          if (bestKey === null || key > bestKey) { best = j; bestKey = key; }
+        });
+        slots.push({ type: 'job', job: best, others: shown.filter(function (j) { return j !== best; }), offcal: !slotWork });
         continue;
       }
-      if (c.res && c.res.external) { slots.push({ type: 'off' }); continue; }
-      if (ivOverlap_(a, b, prof.windows) > 0) {
+      var note = list.map(function (j) { return (hasFlag_(j, 'OFF_CAL') ? '⚠ ' : '↕ ') + j.id; }).join(', ');
+      var warn = list.some(function (j) { return hasFlag_(j, 'OFF_CAL'); });
+      if (c.res && c.res.external) { slots.push({ type: 'off', note: note, warn: warn }); continue; }
+      if (slotWork) {
         var inTpl = tpl && a >= base + tpl.start && b <= base + tpl.end;
         slots.push({ type: 'free', ot: !inTpl });
         continue;
       }
       var blk = prof.blocks.filter(function (bk) { return overlaps_(a, b, bk.s, bk.e); })[0];
-      if (blk) { slots.push({ type: 'block', label: AVAIL_TH[blk.type] || blk.type, reason: blk.reason }); continue; }
-      if (ivOverlap_(a, b, prof.breaks) > 0) { slots.push({ type: 'break' }); continue; }
-      slots.push({ type: 'off' });
+      if (blk) { slots.push({ type: 'block', label: AVAIL_TH[blk.type] || blk.type, reason: blk.reason, note: note, warn: warn }); continue; }
+      if (ivOverlap_(a, b, prof.breaks) > 0) { slots.push({ type: 'break', note: note, warn: warn }); continue; }
+      slots.push({ type: 'off', note: note, warn: warn });
     }
-    // วาดตาม run
+    // วาดตาม run (ช่องติดกันของงานเดียวกันและชนิดเดียวกัน)
     var seenJob = {};
     for (var i = 0; i < slots.length;) {
       var sl = slots[i], r = g0 + i;
       if (sl.type === 'job') {
         var j = sl.job, len = 1;
-        while (i + len < slots.length && slots[i + len].type === 'job' && slots[i + len].job === j) len++;
-        var cont = !!seenJob[j.id] || j.s < base + st + i * slot - 1;
+        while (i + len < slots.length && slots[i + len].type === 'job' && slots[i + len].job === j && slots[i + len].offcal === sl.offcal) len++;
+        var cont = !!seenJob[j.id] || j.os < base + st + i * slot - 1;
         seenJob[j.id] = true;
-        var colr = statusColor_(j);
-        var bl = blockLines_(m, j, focus, len, cont, day);
+        var colr = sl.offcal ? STATUS_COLOR['Blocked'] : statusColor_(j);
+        var bl = blockLines_(m, j, focus, len, cont, day, sl.offcal);
         for (var q = 0; q < len; q++) {
           var isHead = q === 0;
           var txt2 = q < bl.lines.length ? bl.lines[q] : '';
           var stl = isHead ? { bg: colr.head, fc: C.WHITE, b: true, fs: 9 } : { bg: colr.body, fc: colr.font, fs: 9 };
           if (q === bl.flagLine && !isHead) { stl.fc = hasRed_(j) ? C.RED : '#B45309'; stl.b = true; }
-          if (q === len - 1 && sl.others && sl.others.length && !isHead) txt2 = (txt2 ? txt2 + ' · ' : '') + '↓ ' + sl.others.map(function (o) { return o.id + ' ' + fmtHHMM_(minOfDay_(o.s)); }).join(', ');
+          if (q === len - 1 && sl.others && sl.others.length && !isHead) txt2 = (txt2 ? txt2 + ' · ' : '') + '↓ ' + sl.others.map(function (o) { return o.id + ' ' + fmtHHMM_(minOfDay_(o.os)); }).join(', ');
           cv.set(r + q, col, txt2, stl);
         }
         if (len === 1 && sl.others && sl.others.length) cv.set(r, col, bl.lines.join(' · ') + ' | ต่อด้วย ' + sl.others.map(function (o) { return o.id; }).join(', '), { bg: colr.head, fc: C.WHITE, b: true, fs: 8 });
         i += len;
         continue;
       }
+      var noteTxt = sl.note ? ' · ' + sl.note : '';
+      var noteFc = sl.warn ? '#B45309' : C.MUTED;
       if (sl.type === 'conflict') {
         var ids = sl.jobs.map(function (x) { return x.id; }).join(' / ');
         cv.set(r, col, '⚠ ซ้อน: ' + ids, { bg: '#FECACA', fc: '#7F1D1D', b: true, fs: 9 });
@@ -166,11 +202,11 @@ function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
       } else if (sl.type === 'free') {
         cv.set(r, col, m.cfg.showFree ? (sl.ot ? 'ว่าง (OT)' : 'ว่าง') : '', { fc: '#94A3B8', fs: 8, ha: 'center', bg: sl.ot ? '#F0F9FF' : C.WHITE });
       } else if (sl.type === 'break') {
-        cv.set(r, col, 'พัก', { bg: C.BREAK, fc: C.MUTED, fs: 8, ha: 'center' });
+        cv.set(r, col, 'พัก' + noteTxt, { bg: C.BREAK, fc: sl.note ? noteFc : C.MUTED, fs: 8, ha: 'center', b: !!sl.warn });
       } else if (sl.type === 'block') {
-        cv.set(r, col, sl.label + (sl.reason ? ' · ' + sl.reason : ''), { bg: C.LEAVE, fc: '#92400E', fs: 8, ha: 'center' });
+        cv.set(r, col, sl.label + (sl.reason ? ' · ' + sl.reason : '') + noteTxt, { bg: C.LEAVE, fc: sl.warn ? C.RED : '#92400E', fs: 8, ha: 'center', b: !!sl.warn });
       } else {
-        cv.set(r, col, '', { bg: C.OFF });
+        cv.set(r, col, sl.note ? 'นอกเวลา' + noteTxt : '', { bg: C.OFF, fc: noteFc, fs: 8, ha: 'center', b: !!sl.warn });
       }
       i++;
     }
@@ -188,7 +224,8 @@ function drawJobList_(cv, m, r, title, jobs, focus, width) {
   if (!jobs.length) { cv.set(r, 1, 'ไม่มีงาน', ST.muted); return r + 2; }
   jobs.forEach(function (j, i) {
     var colr = statusColor_(j);
-    var timeTxt = j.s !== null ? fmtHHMM_(minOfDay_(j.s)) + '–' + fmtHHMM_(minOfDay_(j.e)) + (dayOf_(j.e) !== dayOf_(j.s) ? ' (' + fmtDM_(dayOf_(j.e)) + ')' : '') : 'ไม่กำหนดเวลา';
+    var ls = listStart_(j), le = listEnd_(j);
+    var timeTxt = ls !== null ? fmtHHMM_(minOfDay_(ls)) + '–' + fmtHHMM_(minOfDay_(le)) + (dayOf_(le) !== dayOf_(ls) ? ' (' + fmtDM_(dayOf_(le)) + ')' : '') + (j.status === JS.COMPLETED && j.ae !== null ? ' จริง' : '') : 'ไม่กำหนดเวลา';
     var qty = fmtQty_(j.plannedQty) + ' ' + unitText_(m, j) + (j.process === 'SEW' ? (j.sq.sent ? ' (รับคืน ' + fmtQty_(j.sq.received) + ')' : '') : (j.completedQty ? ' (ทำได้ ' + fmtQty_(j.completedQty) + ')' : ''));
     cv.row(r, 1, [timeTxt, j.id, j.pdnId, customerText_(m, j), productText_(m, j), PROCESS_TH[j.process] + (j.process === 'SEW' && j.step ? ' · ' + j.step : ''), qty,
       resLabel_(m, j.resId), JOB_STATUS_TH[j.dispStatus] || j.dispStatus, flagDetail_(j).replace(/\n/g, ' | ')], ST.td);
@@ -204,10 +241,15 @@ function drawJobList_(cv, m, r, title, jobs, focus, width) {
 function jobsOnDay_(m, day, focus, filterRes) {
   var base = day * DAY_MIN;
   return m.jobList.filter(function (j) {
-    return j.process === focus && !j.external && j.s !== null && j.e !== null && overlaps_(j.s, j.e, base, base + DAY_MIN) &&
-      (!filterRes || j.resId === filterRes);
-  }).sort(function (a, b) { return a.s - b.s || (a.resId < b.resId ? -1 : 1); });
+    // แสดงงานยกเลิกด้วย (เพื่อดูประวัติ) โดยใช้เวลาตามแผน
+    var s = j.status === JS.CANCELLED ? j.s : j.os, e = j.status === JS.CANCELLED ? j.e : j.oe;
+    return j.process === focus && !j.external && s !== null && e !== null && overlaps_(s, e, base, base + DAY_MIN) && (!filterRes || j.resId === filterRes);
+  }).sort(function (a, b) { return listStart_(a) - listStart_(b) || (a.resId < b.resId ? -1 : 1); });
 }
+
+/** เวลาเริ่ม/จบสำหรับรายการ: งานยกเลิกใช้แผน, งานอื่นใช้ช่วงเวลาที่ใช้ทรัพยากรจริง */
+function listStart_(j) { return j.status === JS.CANCELLED ? j.s : j.os; }
+function listEnd_(j) { return j.status === JS.CANCELLED ? j.e : j.oe; }
 
 /* ======================= TAB 01 ตารางตัด ======================= */
 
@@ -288,7 +330,7 @@ function drawSewWeek_(cv, m, r, ws, filterRes, width) {
   for (var w = 2; w <= 9; w++) cv.widths[w] = 150;
   var resList = m.resList.filter(function (x) {
     if (x.external || (filterRes && x.id !== filterRes)) return false;
-    var has = (m.jobsByRes[x.id] || []).some(function (j) { return j.process === 'SEW' && j.s !== null && overlaps_(j.s, j.e, ws * DAY_MIN, (ws + 7) * DAY_MIN); });
+    var has = (m.jobsByRes[x.id] || []).some(function (j) { return j.process === 'SEW' && j.os !== null && overlaps_(j.os, j.oe, ws * DAY_MIN, (ws + 7) * DAY_MIN); });
     return (x.active && x.processes.indexOf('SEW') >= 0) || has;
   });
   resList.forEach(function (res) {
@@ -297,14 +339,14 @@ function drawSewWeek_(cv, m, r, ws, filterRes, width) {
     var tot = capacityRange_(m, res.id, ws, ws + 6);
     for (var d2 = 0; d2 < 7; d2++) {
       var c = tot.days[d2], day = ws + d2;
-      var jobs = c.jobs.slice().sort(function (a, b) { return a.s - b.s; });
+      var jobs = c.jobs.slice().sort(function (a, b) { return a.os - b.os; });
       var lines = [];
       if (c.avail === 0 && !jobs.length) { cv.set(r, 2 + d2, dayProfile_(m, res.id, day).blocks.length ? AVAIL_TH[dayProfile_(m, res.id, day).blocks[0].type] : 'หยุด', { bg: C.OFF, fc: C.MUTED, fs: 8, ha: 'center' }); continue; }
       lines.push(fmtHours_(c.planned) + '/' + fmtHours_(c.avail) + ' ชม. (' + (c.avail ? fmtPct_(c.util) : '–') + ')' + (c.conflicts ? ' ⚠ซ้อน ' + c.conflicts : ''));
       jobs.forEach(function (j) {
         var pre = j.process !== 'SEW' ? '[' + PROCESS_TH[j.process] + '] ' : '';
         var icon = { 'Planned': '○', 'In Progress': '▶', 'Completed': '✓', 'Blocked': '■', 'Waiting Material': '◷' }[j.dispStatus] || '○';
-        var sT = j.s < day * DAY_MIN ? '…' : fmtHHMM_(minOfDay_(j.s)), eT = j.e > (day + 1) * DAY_MIN ? '…' : fmtHHMM_(minOfDay_(j.e));
+        var sT = j.os < day * DAY_MIN ? '…' : fmtHHMM_(minOfDay_(j.os)), eT = j.oe > (day + 1) * DAY_MIN ? '…' : fmtHHMM_(minOfDay_(j.oe));
         lines.push(icon + ' ' + sT + '–' + eT + ' ' + pre + j.id + ' ' + customerText_(m, j).replace(' (DEMO)', '') + ' ×' + fmtQty_(j.plannedQty) + (hasRed_(j) ? ' ⚠' : ''));
       });
       maxLines = Math.max(maxLines, lines.length);
