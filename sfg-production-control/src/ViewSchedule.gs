@@ -143,7 +143,10 @@ function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
       var conflict = null;
       for (var x = 0; x < list.length && !conflict; x++) for (var y = x + 1; y < list.length; y++) {
         var cp = cpairs[pairKey(list[x].id, list[y].id)];
-        if (cp && cp.s !== null && overlaps_(cp.s, cp.e, a, b)) { conflict = [list[x], list[y]]; break; }
+        if (!cp || cp.s === null) continue;
+        // เตือนซ้อนเฉพาะช่วงที่สองงานทับกัน “ในเวลาทำงานจริง” ของช่องนี้ — ช่วงพัก/วันหยุดที่อยู่กลางคู่ซ้อนยังแสดงเป็นพัก
+        var lo = Math.max(a, list[x].os, list[y].os, cp.s), hi = Math.min(b, list[x].oe, list[y].oe, cp.e);
+        if (hi > lo && ivOverlap_(lo, hi, prof.windows) > 0) { conflict = [list[x], list[y]]; break; }
       }
       if (conflict) { slots.push({ type: 'conflict', jobs: conflict }); continue; }
       var shown = list.filter(function (j) { return slotWork || (!workToday[j.id] && hasFlag_(j, 'OFF_CAL')); });

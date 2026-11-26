@@ -62,6 +62,12 @@ function assertConsistent_(m2, batchIds) {
     var b = m2.batches[bid];
     if (!b) return;
     if (b.cutGood < b.firstSent) fail_('ล็อต ' + bid + ': ส่งเย็บไปแล้ว ' + fmtQty_(b.firstSent) + ' ชิ้น มากกว่ายอดตัดที่จะเหลือ ' + fmtQty_(b.cutGood) + ' — ให้แก้รายการปลายทางก่อน');
+    // ยอดของแต่ละงานต้องไม่ติดลบ แม้ยอดรวมของล็อตยังไม่ติดลบ (เช่น งาน A −50 กับงาน B +50)
+    b.cutJobs.concat(b.qcJobs).forEach(function (j) {
+      if (j.out.good < 0) fail_(j.id + ': ยอดทำได้จะเหลือ ' + fmtQty_(j.out.good) + ' (ติดลบ) — ตรวจรายการปรับยอด/ยกเลิกของงานนี้ก่อน');
+      if (j.out.reject < 0) fail_(j.id + ': ยอดเสียจะเหลือ ' + fmtQty_(j.out.reject) + ' (ติดลบ)');
+      if (j.qcq && (j.qcq.pass < 0 || j.qcq.fail < 0)) fail_(j.id + ': ยอดผลตรวจ QC จะติดลบ');
+    });
     b.sewJobs.forEach(function (j) {
       checkSewQ_(j.sq, j.id);
       var succ = m2.successors[j.id] || [];
@@ -151,6 +157,7 @@ function assertReturnAfterSend_(sendDay, exp, conf, label) {
 function sfgStartJob(p) {
   return runAction_('START_JOB', p, function (ctx) {
     var j = jobOrFail_(ctx, p.jobId), row = jobRowOrFail_(p.jobId);
+    assertOrderOpen_(ctx, j.pdnId, 'เริ่มงาน');
     if (j.status === JS.COMPLETED || j.status === JS.CANCELLED) fail_('งาน ' + j.id + ' ปิดแล้ว (' + j.status + ')');
     if (j.status === JS.BLOCKED) fail_('งานนี้ติดปัญหาอยู่ — ใช้เมนู แจ้งปัญหา > ปลดสถานะติดปัญหา ก่อนเริ่มงาน');
     if (j.status === JS.IN_PROGRESS && row.actualStart) fail_('งานนี้เริ่มไปแล้วเมื่อ ' + fmtLM_(toLM_(row.actualStart)));
@@ -169,7 +176,12 @@ function sfgStartJob(p) {
         txRows.push(sewTxRow_(ctx, j.id, 'SEND', sendQty, when, { remark: 'ส่งชิ้นงานตอนเริ่มงาน', reason: str_(p.reason), over: overS }));
         assertConsistent_(simulateModel_(ctx, { sewtx: txRows }), [j.batchId]);
         msg += ' และบันทึกส่งชิ้นงาน ' + fmtQty_(sendQty);
-      } else if (j.availableInput <= 0 && j.sq.sent <= 0) ctx.warnings.push('ยังไม่มีชิ้นงานพร้อมจากขั้นก่อนหน้า');
+      } else if (j.sq.sent <= 0) {
+        // ช่างเริ่มเย็บไม่ได้ถ้ายังไม่มีชิ้นงานอยู่ในมือ — สถานะและเวลาเริ่มจริงต้องตรงกับความพร้อม
+        fail_(j.availableInput > 0
+          ? 'ยังไม่ได้ส่งชิ้นงานให้ช่าง — ระบุ “จำนวนชิ้นงานที่รับไปเย็บ” (พร้อมแล้ว ' + fmtQty_(j.availableInput) + ' ชิ้น) แล้วจึงเริ่มงานเย็บ'
+          : 'ยังไม่มีชิ้นงานพร้อมจากขั้นก่อนหน้า (พร้อม 0 · ยังไม่เคยส่ง) — เริ่มงานเย็บไม่ได้ ให้บันทึกผลงานตัด/ขั้นก่อนหน้าก่อน');
+      }
     }
     if (j.process === 'QC') {
       var pred = ctx.m.jobs[j.predId];
@@ -236,6 +248,7 @@ function sfgRecordOutput(p) {
       var over = newGood > j.plannedQty && (good > 0 || adj > 0);
       if (over && !p.confirmOver) return { needConfirm: true, message: 'ยอดทำได้รวม ' + fmtQty_(newGood) + ' จะเกินจำนวนตามแผน ' + fmtQty_(j.plannedQty) + ' — ถ้าผลิตเกินจริงให้ยืนยันพร้อมเหตุผล' };
       if (over && !str_(p.reason)) fail_('กรุณาระบุเหตุผลที่บันทึกเกินจำนวนตามแผน');
+      if (good > 0 || adj > 0) assertOrderOpen_(ctx, j.pdnId, 'บันทึกผลผลิตเพิ่ม');
       if (good > 0) outs.push({ type: 'OUTPUT', qty: good });
       if (rej > 0) outs.push({ type: 'REJECT', qty: rej });
       if (adj !== 0) outs.push({ type: 'ADJUST_OUTPUT', qty: adj });
@@ -316,6 +329,7 @@ function sfgRecordSewingTx(p) {
       if ((type === 'QC_PASS' || type === 'QC_FAIL' || type === 'REWORK_SEND' || type === 'SCRAP') && !j.isFinal) {
         fail_(j.id + ' เป็นขั้นตอนเย็บกลางทาง — QC และส่งแก้บันทึกที่งานเย็บขั้นสุดท้าย');
       }
+      if (type === 'SEND' || type === 'REWORK_SEND' || (type === 'ADJUST_SEND' && qty > 0)) assertOrderOpen_(ctx, j.pdnId, 'ส่งชิ้นงานเพิ่ม');
       if (cancelled && (type === 'SEND' || type === 'REWORK_SEND' || (type === 'ADJUST_SEND' && qty > 0))) {
         fail_('งานนี้ถูกยกเลิกแล้ว — ส่งชิ้นงานเพิ่มไม่ได้ (บันทึกได้เฉพาะรับคืน ผล QC และปรับยอดเพื่อสะสางของค้าง)');
       }
@@ -360,7 +374,7 @@ function sfgRecordSewingTx(p) {
       var bb = sewBuckets_(q);
       if (bb.pendingSew > 0 || bb.inRework > 0 || bb.awaitingRework > 0) {
         fail_('ยังปิดงานไม่ได้: ชิ้นงานยังอยู่กับช่าง/ผู้รับเย็บ ' + fmtQty_(Math.max(0, bb.pendingSew)) + ' · รอแก้/กำลังแก้ ' + fmtQty_(Math.max(0, bb.awaitingRework) + Math.max(0, bb.inRework)) +
-          ' — บันทึกรับคืน หรือปรับยอดส่ง (ADJUST) พร้อมเหตุผลก่อน');
+          ' — บันทึกรับคืนก่อน (ชิ้นที่คืนมาโดยยังไม่ได้เย็บ = ปรับยอดส่ง − พร้อมเหตุผล · ของที่ยังไม่คืน/หาย ห้ามปรับยอดเพื่อปิดงาน)');
       }
       shortClose = q.received < j.plannedQty;
       if (shortClose && !str_(p.reason)) fail_('ปิดงานก่อนรับคืนครบตามแผน (' + fmtQty_(q.received) + '/' + fmtQty_(j.plannedQty) + ') ต้องระบุเหตุผล');
@@ -457,8 +471,9 @@ function sfgSetReturnPlan(p) {
       return { planId: nextId_('RP-', 4, existing), sewingJobId: j.id, installmentNo: i + 1, plannedReturnDate: pDate_(x.date), plannedQty: num_(x.qty),
         dateStatus: x.confirmed ? 'CONFIRMED' : 'ESTIMATE', note: str_(x.note), updatedBy: ctx.user, updatedAt: ctx.now, isDemo: false };
     });
-    if (old.length) deleteRows_('retplan', old);
+    // เขียนแผนใหม่ก่อนแล้วจึงลบแผนเดิม (อ้างด้วยรหัสงวด) — ถ้าล้มกลางทาง แผนเดิมยังอยู่ และคำขอจะถูกทำต่อให้ครบ
     if (rows.length) appendRows_('retplan', rows);
+    if (old.length) deleteRows_('retplan', old);
     var newTxt = rows.map(function (r) { return fmtDM_(dayOrNull_(r.plannedReturnDate)) + '×' + r.plannedQty + (r.dateStatus === 'CONFIRMED' ? '✓' : ''); }).join(', ');
     if (oldTxt !== newTxt) logChange_('RETURN_PLAN', 'Job', j.id, 'Return Plan', oldTxt, newTxt, str_(p.reason));
     if (j.external && (ch.confirmedReturnDate || ch.expectedReturnDate)) ch.plannedEnd = ch.confirmedReturnDate || ch.expectedReturnDate;

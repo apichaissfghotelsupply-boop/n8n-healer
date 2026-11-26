@@ -8,6 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const R = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'output', 'test-results.json'), 'utf8'));
 const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'output', f), 'utf8')); } catch (e) { return null; } };
 const REG = rd('regressions-after.json'), REGD = rd('regressions-dist.json'), UI = rd('ui-after.json'), UID = rd('ui-dist.json'), TD = rd('test-results-dist.json');
+const R2 = rd('regressions-r2-after.json'), R2D = rd('regressions-r2-dist.json');
 const ver = /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
 const s2 = (x) => x ? x.summary.PASS + ' ผ่าน · ' + (x.summary.FAIL || 0) + ' ไม่ผ่าน' + (x.checks ? ' · จุดตรวจ ' + x.passed + '/' + x.checks : '') : 'ไม่มีผล';
 
@@ -29,8 +30,10 @@ let md = `# TEST RESULTS — SFG Production Planning & Control v${ver}
 |---|---|
 | **Logic + การทำงานครบวงจรในเครื่อง** (Node.js + Mock ของ Apps Script) | ${R.summary.PASS} กรณีผ่าน · ${R.summary.FAIL || 0} ไม่ผ่าน · จุดตรวจ ${checks - failedChecks}/${checks} ผ่าน |
 | **15 กรณีตามข้อกำหนด** | ${req.filter((r) => r.status === 'PASS').length}/15 ผ่าน · ${req.filter((r) => r.status === 'NOT RUN').length} ไม่ได้รัน (T15 ต้องใช้ Google Sheets จริง) |
+| **ชุดตรวจต้นฉบับของผู้ตรวจรอบ 2** (\`run-review.js\`) | ⏭ **NOT RUN** — ไม่ได้รับไฟล์ชุดตรวจ (ดู FIX_REPORT.md) |
+| **ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2** (\`run-regressions-r2.js\` — เขียนจากคำอธิบายในรายงาน ไม่ใช่ชุดตรวจต้นฉบับ) | src: ${s2(R2)} · dist: ${s2(R2D)} |
 | **ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1** (\`run-regressions.js\`) | src: ${s2(REG)} · dist: ${s2(REGD)} |
-| **ฟอร์มในเบราว์เซอร์ Chromium** (\`run-ui-tests.js\`) | src: ${s2(UI)} · dist: ${s2(UID)} |
+| **ฟอร์มในเบราว์เซอร์ Chromium** (\`run-ui-tests.js\` — R1a, R1b, R5u) | src: ${s2(UI)} · dist: ${s2(UID)} |
 | **ชุดเดิมกับไฟล์ติดตั้ง dist/** | ${TD ? TD.summary.PASS + ' ผ่าน · ' + (TD.summary.FAIL || 0) + ' ไม่ผ่าน · ' + (TD.summary['NOT RUN'] || 0) + ' ไม่ได้รัน' : 'ไม่มีผล'} |
 | **บน Google Sheets จริง** | ⏭ **ยังไม่ได้ทดสอบ** — เซสชันพัฒนาไม่มีสิทธิ์ Google Sheets / Apps Script API จึง **ไม่ได้สร้างไฟล์หรือติดตั้งจริง** ผู้ติดตั้งต้องทำเช็กลิสต์ส่วน C ใน TEST_CASES.md |
 | **ตรวจหน้าตา (ภาพจำลองจาก Mock)** | ✅ ทำแล้ว 12 ภาพ (6 หน้าจอ + 6 ฟอร์ม) ใน \`docs/previews/\` — เป็นภาพที่วาดจากค่า/สี/ขนาดที่ระบบเขียนลงชีต ไม่ใช่ภาพจาก Google Sheets |
@@ -59,7 +62,8 @@ function block(list) {
   return s;
 }
 md += block(req) + '## ผลรายกรณี — กรณีเสริม\n\n' + block(extra);
-if (REG) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (หลังแก้, src)\n\nผลก่อน–หลังแก้เทียบกันอยู่ใน [FIX_REPORT.md](FIX_REPORT.md)\n\n' + block(REG.results);
+if (R2) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2 (หลังแก้, src)\n\nเขียนจากคำอธิบายในรายงาน (ชุดตรวจต้นฉบับไม่ได้มาถึง) · ผลก่อน–หลังแก้เทียบกันอยู่ใน [FIX_REPORT.md](FIX_REPORT.md)\n\n' + block(R2.results);
+if (REG) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (หลังแก้, src)\n\n' + block(REG.results);
 if (UI) md += '## ผลรายกรณี — ฟอร์มในเบราว์เซอร์ (หลังแก้, src)\n\n' + block(UI.results);
 
 md += `## การตรวจหน้าตาและความง่ายในการใช้งาน (จากภาพจำลอง)

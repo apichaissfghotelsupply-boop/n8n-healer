@@ -83,25 +83,43 @@ function appendWithTable_(tb, objs) {
   return { start: start, data: data };
 }
 
-/* ---------------- Unit of Work: เขียนทั้งหมดหรือไม่เขียนเลย ----------------
- * ระหว่างคำสั่งจากฟอร์ม (runAction_) การเขียนทุกครั้งถูกเก็บไว้ในคิวก่อน และ cache ในหน่วยความจำถูกอัปเดตทันที
- * (โค้ดส่วนถัดไปจึงเห็นค่าล่าสุด) — เมื่อคำสั่งทำงานจบโดยไม่มี error จึงเขียนลงชีตจริงตามลำดับ (commit)
- * ถ้ามี error ระหว่างทาง คิวทั้งหมดถูกทิ้ง (rollback) → ไม่มีการบันทึกบางส่วน
+/* ---------------- Unit of Work: เก็บ “สิ่งที่จะเขียน” เป็นข้อมูล ----------------
+ * ระหว่างคำสั่งจากฟอร์ม (runAction_) การเขียนทุกครั้งถูกเก็บเป็นรายการ (op) ที่อ้างแถวด้วยรหัส ไม่ใช่เลขแถว
+ * และ cache ในหน่วยความจำถูกอัปเดตทันที (โค้ดส่วนถัดไปจึงเห็นค่าล่าสุด)
+ *  - คำสั่งไม่ผ่านการตรวจ (error ก่อน commit) → ทิ้งรายการทั้งหมด ไม่มีอะไรถูกเขียน
+ *  - คำสั่งผ่าน → Journal.gs บันทึกรายการทั้งหมดลง SYS_Requests ก่อน แล้วจึงเขียนจริง (ทำซ้ำได้โดยไม่เกิดข้อมูลซ้ำ)
+ * ชนิดของ op: append {t, rows} · update {t, key, changes} · delete {t, keys} · list {name, value}
  */
 var __uow = null;
 
-function beginUow_() { __uow = { ops: [], rowWrites: {} }; }
+function beginUow_() { __uow = { ops: [], upd: {} }; }
 function inUow_() { return __uow !== null; }
 function rollbackUow_() { __uow = null; clearTableCache_(); }
-function commitUow_() {
-  var u = __uow;
-  __uow = null;
-  if (!u) return 0;
-  for (var i = 0; i < u.ops.length; i++) u.ops[i]();
-  return u.ops.length;
+/** ดึงรายการเขียนออกจาก Unit of Work (Journal.gs เป็นผู้เขียนจริง) */
+function takeUowOps_() { var u = __uow; __uow = null; return u ? u.ops : []; }
+
+/** รหัสแถวที่ใช้อ้างอิงตอนเขียน/เขียนซ้ำ: รหัสของตาราง (ปฏิทินใช้ Calendar ID + Weekday) */
+function rowKeyOfObj_(t, o) {
+  if (t === 'calendars') return o.calendarId === undefined || o.calendarId === '' ? '' : str_(o.calendarId) + '|' + str_(o.weekday);
+  var id = SCHEMA[t].id;
+  return id ? str_(o[fieldKey_(id)]) : '';
 }
-/** งานเขียนอื่น ๆ (เช่น เพิ่มชื่อลูกค้าลงรายการ) ให้รอ commit พร้อมกัน */
-function deferWrite_(fn) { if (__uow) __uow.ops.push(fn); else fn(); }
+/** เฉพาะฟิลด์ที่อยู่ใน SCHEMA (ใช้เก็บลง Journal) */
+function schemaFields_(t, o) {
+  var out = {}, f = SCHEMA[t].fields;
+  for (var i = 0; i < f.length; i++) { var k = fieldKey_(f[i][0]); if (o[k] !== undefined) out[k] = o[k]; }
+  return out;
+}
+function isSchemaField_(t, k) {
+  var f = SCHEMA[t].fields;
+  for (var i = 0; i < f.length; i++) if (fieldKey_(f[i][0]) === k) return true;
+  return false;
+}
+/** เพิ่มค่าลงรายการผู้ใช้ใน CFG_Lists (ภายในคำสั่งจากฟอร์ม = เก็บเป็น op รอเขียนพร้อมกัน) */
+function queueListAdd_(listName, value) {
+  if (__uow) __uow.ops.push({ op: 'list', name: listName, value: value });
+  else addToUserListNow_(listName, value);
+}
 
 function appendData_(tb, data) {
   var sh = tb.sh;
@@ -120,9 +138,13 @@ function appendRows_(t, objs) {
   var data = objs.map(function (o) { return toRowArray_(tb, o); });
   var start;
   if (__uow) {
+    var keyed = objs.map(function (o) {
+      if ((SCHEMA[t].id || t === 'calendars') && !rowKeyOfObj_(t, o)) throw new Error('ภายในระบบ: แถวใหม่ของ ' + SCHEMA[t].sheet + ' ไม่มีรหัส');
+      return schemaFields_(t, o);
+    });
     start = cache.nextRow || (Math.max(tb.sh.getLastRow(), 1) + 1);
     cache.nextRow = start + data.length;
-    __uow.ops.push(function () { appendData_(tb, data); });
+    __uow.ops.push({ op: 'append', t: t, rows: keyed });
   } else {
     start = appendData_(tb, data);
   }
@@ -135,24 +157,22 @@ function appendRows_(t, objs) {
 
 /** แก้ไขบางฟิลด์ของแถวเดียว (อ่านค่าปัจจุบันจาก cache แล้วเขียนทั้งแถวครั้งเดียว — แก้แถวเดิมซ้ำในคำสั่งเดียวกันจะรวมเป็นการเขียนครั้งเดียว) */
 function updateRow_(t, rowObj, changes) {
-  var tb = tableOf_(t), cache = __tableCache[t];
-  if (__uow && cache && cache.deletedPending) throw new Error('ภายในระบบ: แก้แถวหลังลบแถวของตาราง ' + t + ' ในคำสั่งเดียวกันไม่ได้');
+  var tb = tableOf_(t);
+  if (__uow) {
+    // เก็บเฉพาะฟิลด์ที่เปลี่ยน อ้างแถวด้วยรหัส — แก้แถวเดิมซ้ำในคำสั่งเดียวกันรวมเป็น op เดียว
+    var key = rowKeyOfObj_(t, rowObj);
+    if (!key) throw new Error('ภายในระบบ: แก้แถวที่ไม่มีรหัสของ ' + SCHEMA[t].sheet + ' ไม่ได้');
+    var uk = t + '|' + key, op = __uow.upd[uk];
+    if (!op) { op = { op: 'update', t: t, key: key, changes: {} }; __uow.upd[uk] = op; __uow.ops.push(op); }
+    for (var c0 in changes) if (isSchemaField_(t, c0)) op.changes[c0] = changes[c0];
+    for (var c1 in changes) if (tb.col[c1] !== undefined) rowObj[c1] = changes[c1];
+    return;
+  }
   var base = new Array(tb.width);
   for (var k in tb.col) base[tb.col[k]] = rowObj[k];
   var arr = toRowArray_(tb, changes, base);
   for (var c in changes) if (tb.col[c] !== undefined) rowObj[c] = changes[c];
-  var r = rowObj._row;
-  if (__uow) {
-    var key = t + ':' + r;
-    var first = !__uow.rowWrites[key];
-    __uow.rowWrites[key] = arr;
-    if (first) {
-      var u = __uow;
-      u.ops.push(function () { tb.sh.getRange(r, 1, 1, tb.width).setValues([u.rowWrites[key]]); });
-    }
-  } else {
-    tb.sh.getRange(r, 1, 1, tb.width).setValues([arr]);
-  }
+  tb.sh.getRange(rowObj._row, 1, 1, tb.width).setValues([arr]);
 }
 
 /** ลบแถว (ใช้กับแผนรับคืนรายงวดและปฏิทินเท่านั้น) — ลบจากล่างขึ้นบน */
@@ -162,10 +182,11 @@ function deleteRows_(t, rowObjs) {
   var exec = function () { for (var i = 0; i < rows.length; i++) tb.sh.deleteRow(rows[i]); };
   if (__uow) {
     var cache = __tableCache[t];
+    var keys = rowObjs.map(function (r) { return rowKeyOfObj_(t, r); });
+    if (keys.some(function (k) { return !k; })) throw new Error('ภายในระบบ: ลบแถวที่ไม่มีรหัสของ ' + SCHEMA[t].sheet + ' ไม่ได้');
     cache.nextRow = (cache.nextRow || (Math.max(tb.sh.getLastRow(), 1) + 1)) - rows.length;
     cache.rows = cache.rows.filter(function (r) { return rowObjs.indexOf(r) < 0; });
-    cache.deletedPending = true;
-    __uow.ops.push(exec);
+    __uow.ops.push({ op: 'delete', t: t, keys: keys });
   } else {
     exec();
     delete __tableCache[t];
@@ -231,8 +252,9 @@ function logDiff_(action, entity, entityId, rowObj, changes, reason, skipKeys) {
   }
 }
 
-function flushLog_() {
-  if (!__logBuffer.length) return;
+/** ดึงแถว Change Log ที่รอเขียน พร้อมออกรหัส LOG- (ต้องเรียกภายใต้ Lock) */
+function takeLogRows_() {
+  if (!__logBuffer.length) return [];
   // ไม่อ่าน Change Log ทั้งแท็บ (อาจยาวมาก) — ใช้ตัวนับ + ตรวจรหัสแถวสุดท้าย
   var tb = openTable_('changelog');
   var existing = {};
@@ -243,27 +265,16 @@ function flushLog_() {
   }
   var rows = __logBuffer.map(function (e) { e.logId = nextId_('LOG-', 6, existing); return e; });
   __logBuffer = [];
-  appendWithTable_(tb, rows);
+  return rows;
 }
 
-/* ---------------- กันบันทึกซ้ำ ---------------- */
-
-function isDuplicateRequest_(requestId) {
-  if (!requestId) return false;
-  try {
-    if (CacheService.getDocumentCache().get('REQ_' + requestId)) return true;
-  } catch (e) { /* ignore */ }
-  var tx = readRows_('sewtx');
-  for (var i = 0; i < tx.length; i++) if (str_(tx[i].requestId) === requestId) return true;
-  var out = readRows_('outlog');
-  for (var k = 0; k < out.length; k++) if (str_(out[k].requestId) === requestId) return true;
-  return false;
+/** เขียน Change Log ที่รอไว้ทันที (ใช้กับ Setup / DEMO / การแก้ไขตรงในชีต — คำสั่งจากฟอร์มเขียนผ่าน Journal) */
+function flushLog_() {
+  var rows = takeLogRows_();
+  if (rows.length) appendWithTable_(openTable_('changelog'), rows);
 }
 
-function markRequestDone_(requestId) {
-  if (!requestId) return;
-  try { CacheService.getDocumentCache().put('REQ_' + requestId, '1', 21600); } catch (e) { /* ignore */ }
-}
+/* กันบันทึกซ้ำ / ทำคำขอที่บันทึกค้างให้ครบ → ดู Journal.gs */
 
 /** เวลาอัปเดตล่าสุดของหน้าจอ */
 function setLastRefresh_(view) {

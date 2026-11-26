@@ -187,15 +187,18 @@ function calendarIssue_(m, resId, s, e) {
   return issues.length ? issues.join(' · ') : null;
 }
 
+var WORK_SEARCH_DAYS = 120; // ขอบเขตค้นหาเวลาทำงานล่วงหน้า (วัน)
+
 /**
  * คำนวณเวลาสิ้นสุดจากเวลาเริ่ม + นาทีทำงาน โดยเดินตามช่วงพร้อมทำงานของทรัพยากร (ข้ามพัก/วันหยุด)
  * ถ้าไม่มีปฏิทิน (ภายนอก) จะบวกเวลาตรง ๆ
+ * @return {number|null} null = หาเวลาทำงานพอไม่พบภายใน WORK_SEARCH_DAYS วัน (เช่น ลายาว) — ห้ามเดาเวลาจบ
  */
 function addWorkingMinutes_(m, resId, startLM, minutes) {
   var res = m.res[resId];
   if (!res || res.external || minutes <= 0) return startLM + Math.max(0, minutes);
   var left = minutes, day = dayOf_(startLM);
-  for (var guard = 0; guard < 120; guard++, day++) {
+  for (var guard = 0; guard < WORK_SEARCH_DAYS; guard++, day++) {
     var w = dayProfile_(m, resId, day).windows;
     for (var i = 0; i < w.length; i++) {
       var a = Math.max(w[i][0], startLM), b = w[i][1];
@@ -204,7 +207,7 @@ function addWorkingMinutes_(m, resId, startLM, minutes) {
       left -= (b - a);
     }
   }
-  return startLM + minutes; // หาไม่พบใน 120 วัน
+  return null; // หาไม่พบในขอบเขตค้นหา
 }
 
 /** วันทำงานของบริษัท (ตามปฏิทินเริ่มต้น และวันหยุด ALL) */

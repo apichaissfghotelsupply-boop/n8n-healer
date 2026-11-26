@@ -1,7 +1,7 @@
 {
   "label": "before",
   "src": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/v1.0.0/sfg-production-control/src",
-  "runAt": "2026-11-25T07:04:43.786Z",
+  "runAt": "2026-11-26T07:04:14.180Z",
   "summary": {
     "PASS": 0,
     "FAIL": 3

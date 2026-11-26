@@ -6,8 +6,8 @@
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.1.0';
-var SCHEMA_VERSION = 2;
+var APP_VERSION = '1.2.0';
+var SCHEMA_VERSION = 3;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
 var SH = {
@@ -31,7 +31,8 @@ var SH = {
   STD: 'CFG_Standards',
   SET: 'CFG_Settings',
   LISTS: 'CFG_Lists',
-  LOG: 'LOG_Changes'
+  LOG: 'LOG_Changes',
+  REQ: 'SYS_Requests'
 };
 
 var VIEW_SHEETS = [SH.CUT, SH.SEW, SH.WEEK, SH.TRACK, SH.DASH, SH.JOBS];
@@ -292,6 +293,24 @@ var SCHEMA = {
       ['New Value', 'text', 'ค่าใหม่', 'SYS'],
       ['Reason', 'text', 'เหตุผล', 'SYS'],
       ['Source', 'text', 'ช่องทาง FORM / SHEET_EDIT / SETUP / DEMO', 'SYS']
+    ]
+  },
+  requests: {
+    sheet: SH.REQ, id: null, title: 'Request Journal (บันทึกคำขอจากฟอร์ม: กันบันทึกซ้ำ และทำรายการที่บันทึกค้างให้ครบ)',
+    fields: [
+      ['Request ID', 'id', 'รหัสคำขอจากฟอร์ม — ส่งคำขอเดิมซ้ำจะได้ผลเดิม ไม่บันทึกซ้ำ', 'SYS'],
+      ['Part', 'number', '0 = แถวหลักของคำขอ · 1, 2, … = ส่วนต่อของข้อมูลที่จะเขียน (ลบทิ้งเมื่อทำครบ)', 'SYS'],
+      ['Status', 'id', 'PENDING = เขียนยังไม่ครบ (ระบบจะทำต่อให้ครบ) · DONE = ครบแล้ว · ABORTED = ไม่ได้เขียนอะไร · ABANDONED = ผู้ดูแลสั่งไม่ทำต่อ', 'SYS'],
+      ['Parts', 'number', 'จำนวนส่วนของข้อมูลที่จะเขียน', 'SYS'],
+      ['Action', 'id', 'ชื่อคำสั่ง เช่น SEWING_TX, CREATE_ORDER', 'SYS'],
+      ['Target', 'id', 'งาน/ใบสั่งผลิต/รายการที่คำขออ้างถึง', 'SYS'],
+      ['User', 'id', 'ผู้บันทึก', 'SYS'],
+      ['Started At', 'id', 'เวลาเริ่ม (ข้อความ yyyy-mm-ddThh:mm)', 'SYS'],
+      ['Finished At', 'id', 'เวลาที่ทำครบ', 'SYS'],
+      ['Attempts', 'number', 'จำนวนครั้งที่พยายามเขียน', 'SYS'],
+      ['Last Error', 'id', 'ข้อผิดพลาดล่าสุดระหว่างเขียน', 'SYS'],
+      ['Result', 'json', 'ผลลัพธ์ที่ตอบกลับฟอร์ม (ใช้ตอบคำขอซ้ำ)', 'SYS'],
+      ['Payload', 'json', 'ข้อมูลที่จะเขียนทั้งหมดของคำขอ (ลบเมื่อทำครบ)', 'SYS']
     ]
   }
 };

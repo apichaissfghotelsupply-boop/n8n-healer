@@ -251,10 +251,18 @@ function currentUser_() {
 }
 
 /** ทำงานภายใต้ Document Lock ป้องกันการบันทึกชนกันเมื่อใช้งานพร้อมกัน */
-function withLock_(fn) {
+/**
+ * ทำงานภายใต้ Document Lock — ทุกการเขียนข้อมูลร่วม (DB_ / LOG_ / SYS_ / หน้าจอ 01–06) ต้องผ่านฟังก์ชันนี้
+ * เรียกซ้อนได้: ถ้าถือ Lock อยู่แล้วจะไม่ขอ/ปลดซ้ำ (releaseLock ของ Apps Script ปลดทันทีไม่นับชั้น)
+ */
+var __lockDepth = 0;
+function withLock_(fn) { return withLockWait_(30000, fn); }
+function withLockWait_(ms, fn) {
+  if (__lockDepth > 0) return fn();
   var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(30000)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
-  try { return fn(); } finally { lock.releaseLock(); }
+  if (!lock.tryLock(ms)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
+  __lockDepth++;
+  try { return fn(); } finally { __lockDepth--; lock.releaseLock(); }
 }
 
 /**

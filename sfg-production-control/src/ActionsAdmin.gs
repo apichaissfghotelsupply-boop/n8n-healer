@@ -108,8 +108,18 @@ function sfgSaveSettings(p) {
       });
       var newTxt = newRows.map(function (r) { return r.weekday + ':' + r.workStart + '-' + r.workEnd + '/' + r.breakStart + '-' + r.breakEnd; }).join(' ');
       if (newTxt !== oldTxt) {
-        if (old.length) deleteRows_('calendars', old);
-        appendRows_('calendars', newRows);
+        // แก้วันเดิม / เพิ่มวันใหม่ / ลบวันที่เลิกใช้ — ไม่ลบปฏิทินทั้งชุดก่อน (ปฏิทินไม่ว่างแม้ล้มกลางทาง)
+        var byDay = {};
+        old.forEach(function (r) { byDay[str_(r.weekday)] = r; });
+        var keep = {};
+        newRows.forEach(function (nr) {
+          var cur = byDay[str_(nr.weekday)];
+          keep[str_(nr.weekday)] = true;
+          if (cur) updateRow_('calendars', cur, { calendarName: nr.calendarName, workStart: nr.workStart, workEnd: nr.workEnd, breakStart: nr.breakStart, breakEnd: nr.breakEnd, break2Start: '', break2End: '', note: nr.note });
+          else appendRows_('calendars', [nr]);
+        });
+        var drop = old.filter(function (r) { return !keep[str_(r.weekday)]; });
+        if (drop.length) deleteRows_('calendars', drop);
         logChange_('SAVE_SETTINGS', 'Calendar', calId, 'Working Time', oldTxt, newTxt, str_(p.reason));
         n++;
       }
@@ -248,5 +258,10 @@ function sfgSuggestEnd(p) {
     source = 'เวลามาตรฐาน ' + std.id + ' (เตรียม ' + std.setupMinutes + ' นาที + ' + std.minutesPerPiece + ' นาที/ชิ้น)' + (std.isEstimate ? ' — ค่าประมาณ' : '');
   }
   var endLM = addWorkingMinutes_(m, str_(p.resId), startLM, minutes);
+  if (endLM === null) {
+    var rn = m.res[str_(p.resId)] ? m.res[str_(p.resId)].name : str_(p.resId);
+    return { ok: false, minutes: minutes, message: 'ไม่พบเวลาทำงานพอ ' + minutes + ' นาที ภายใน ' + WORK_SEARCH_DAYS + ' วันนับจากเวลาเริ่ม — ' + rn +
+      ' ลา/ไม่พร้อม หรือไม่มีวันทำงานในช่วงนี้ เลือกช่างอื่น หรือตรวจวันลา/ปฏิทิน (ระบบไม่เสนอเวลาจบ)' };
+  }
   return { ok: true, minutes: minutes, end: toInputDT_(fromLM_(endLM)), isEstimate: isEstimate, source: source };
 }

@@ -3,6 +3,10 @@
  * หลักการ: implement เฉพาะเมธอดที่มีจริงใน Apps Script และที่ระบบนี้ใช้
  *          เรียกเมธอดที่ไม่มี → TypeError (จับการพิมพ์ชื่อ API ผิดได้)
  * ข้อจำกัด: ไม่คำนวณสูตร (SPARKLINE เก็บเป็นข้อความสูตร) และไม่จำลองสิทธิ์/Quota จริง
+ * เครื่องมือทดสอบ (v1.2):
+ *  - __mock.failWrites({sheet, method, skip, count}) : ทำให้การเขียนลงชีตที่ระบุล้มเหลว (จำลองการบันทึกล้มกลางทาง)
+ *  - __mock.ss._writes : บันทึกการเขียนทุกครั้ง {sheet, method, locked} — ใช้ตรวจว่าเขียนข้อมูลร่วมภายใต้ Document Lock เสมอ
+ *  - Document Lock จำลองตามจริง: tryLock ได้ล็อก, releaseLock ปลดทันที (ไม่นับซ้อน) · ss._lock.busy = true จำลองผู้ใช้อื่นถือ Lock
  */
 'use strict';
 const fs = require('fs');
@@ -98,13 +102,14 @@ class Range {
   getBackgrounds() { const out = []; for (let i = 0; i < this._nr; i++) { const row = []; for (let j = 0; j < this._nc; j++) { const c = this._s._cell(this._r + i, this._c + j, false); row.push(((c && c.bg) || '#ffffff').toLowerCase()); } out.push(row); } return out; }
   setValues(values) {
     this._dims(values, 'setValues');
+    this._s._ss._write(this._s._name, 'setValues');
     this._s._ss._calls++;
     this._each((c, i, j) => { this._s._assign(c, values[i][j]); });
     return this;
   }
   setValue(v) { return new Range(this._s, this._r, this._c, 1, 1).setValues([[v]]); }
   getFormulas() { const out = []; for (let i = 0; i < this._nr; i++) { const row = []; for (let j = 0; j < this._nc; j++) { const c = this._s._cell(this._r + i, this._c + j, false); row.push(c && c.f ? c.f : ''); } out.push(row); } return out; }
-  clearContent() { this._each((c) => { c.v = ''; c.f = null; }); this._s._ss._calls++; return this; }
+  clearContent() { this._s._ss._write(this._s._name, 'clearContent'); this._each((c) => { c.v = ''; c.f = null; }); this._s._ss._calls++; return this; }
   setNumberFormat(f) { return this._setAll('nf', f); }
   setNumberFormats(a) { return this._setProp('nf', a, 'setNumberFormats'); }
   setBackground(v) { return this._setAll('bg', v); }
@@ -140,6 +145,7 @@ class Protection {
   setUnprotectedRanges(r) { this._unprot = r; return this; }
   getUnprotectedRanges() { return this._unprot; }
   isWarningOnly() { return this._warn; }
+  getDescription() { return this._desc; }
   remove() { this._sheet._prots = this._sheet._prots.filter((p) => p !== this); }
 }
 class DVBuilder {
@@ -205,11 +211,21 @@ class Sheet {
   getMaxRows() { return this._maxRows; }
   getMaxColumns() { return this._maxCols; }
   insertRowsAfter(after, n) {
+    this._ss._write(this._name, 'insertRowsAfter');
     if (after < this._maxRows) { const tail = this._rows.splice(after + 1); this._rows.length = after + 1 + n; tail.forEach((row, i) => { this._rows[after + 1 + n + i] = row; }); }
     this._maxRows += n; this._ss._calls++; return this;
   }
   insertColumnsAfter(after, n) { this._maxCols += n; this._ss._calls++; return this; }
-  deleteRow(r) { this._rows.splice(r, 1); this._maxRows--; this._ss._calls++; return this; }
+  appendRow(values) {
+    if (!Array.isArray(values)) throw new Error('Mock: appendRow expects an array');
+    this._ss._write(this._name, 'appendRow');
+    const r = this.getLastRow() + 1;
+    if (r > this._maxRows) this._maxRows = r;
+    values.forEach((v, j) => { this._assign(this._cell(r, j + 1, true), v); });
+    this._ss._calls++; return this;
+  }
+  deleteRow(r) { this._ss._write(this._name, 'deleteRow'); this._rows.splice(r, 1); this._maxRows--; this._ss._calls++; return this; }
+  deleteRows(r, n) { this._ss._write(this._name, 'deleteRows'); this._rows.splice(r, n); this._maxRows -= n; this._ss._calls++; return this; }
   setFrozenRows(n) { this._frozenRows = n; this._ss._calls++; }
   setFrozenColumns(n) { this._frozenCols = n; this._ss._calls++; }
   getFrozenRows() { return this._frozenRows; }
@@ -231,7 +247,22 @@ class Sheet {
 
 /* ---------------- Spreadsheet ---------------- */
 class Spreadsheet {
-  constructor() { this._sheets = []; this._tz = 'America/New_York'; this._activeSheet = null; this._nextId = 1; this._toasts = []; this._calls = 0; this.insertSheet('Sheet1'); }
+  constructor() {
+    this._sheets = []; this._tz = 'America/New_York'; this._activeSheet = null; this._nextId = 1; this._toasts = []; this._calls = 0;
+    this._lock = { held: false }; this._writes = []; this._faults = []; this.insertSheet('Sheet1');
+  }
+  /** ทุกการเขียน: บันทึกว่าถือ Lock อยู่หรือไม่ และทำให้ล้มเหลวตามที่ทดสอบสั่ง */
+  _write(sheet, method) {
+    this._writes.push({ sheet, method, locked: this._lock.held });
+    for (const f of this._faults) {
+      if (f.count <= 0) continue;
+      if (f.sheet && f.sheet !== sheet) continue;
+      if (f.method && f.method !== method) continue;
+      if (f.skip > 0) { f.skip--; continue; }
+      f.count--;
+      throw new Error('Mock: injected write failure (' + sheet + '.' + method + ')');
+    }
+  }
   getId() { return 'mock-spreadsheet-id'; }
   getUrl() { return 'https://docs.google.com/spreadsheets/d/mock'; }
   getName() { return 'SFG Production (mock)'; }
@@ -287,7 +318,11 @@ function createGlobals(opts) {
     Session: { getActiveUser: () => ({ getEmail: () => opts.user || 'lead@sfg.test' }), getEffectiveUser: () => ({ getEmail: () => 'owner@sfg.test' }), getScriptTimeZone: () => TZ },
     PropertiesService: { getDocumentProperties: () => props(store.doc), getScriptProperties: () => props(store.script), getUserProperties: () => props(store.user) },
     CacheService: { getDocumentCache: () => ({ get: (k) => (k in store.cache ? store.cache[k] : null), put: (k, v, s) => { if (s > 21600) throw new Error('Mock: cache max 21600s'); store.cache[k] = String(v); }, remove: (k) => { delete store.cache[k]; } }) },
-    LockService: { getDocumentLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {}, hasLock: () => true }), getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    LockService: {
+      // ss._lock.busy = true จำลองว่าผู้ใช้อื่นถือ Lock อยู่ (tryLock ได้ false)
+      getDocumentLock: () => ({ tryLock: () => { if (ss._lock.busy) return false; ss._lock.held = true; return true; }, waitLock: () => { if (ss._lock.busy) throw new Error('Mock: lock timeout'); ss._lock.held = true; }, releaseLock: () => { ss._lock.held = false; }, hasLock: () => ss._lock.held }),
+      getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} })
+    },
     HtmlService: {
       SandboxMode: { IFRAME: 'IFRAME' },
       createTemplateFromFile: (name) => {
@@ -304,7 +339,9 @@ function createGlobals(opts) {
     },
     console
   };
-  G.__mock = { ss, store, alerts, sidebars, dialogs, menus, triggers, localDate, formatDate };
+  const failWrites = (f) => { ss._faults.push(Object.assign({ sheet: null, method: null, skip: 0, count: 1 }, f)); };
+  const clearFaults = () => { ss._faults = []; };
+  G.__mock = { ss, store, alerts, sidebars, dialogs, menus, triggers, localDate, formatDate, failWrites, clearFaults };
   return G;
 }
 

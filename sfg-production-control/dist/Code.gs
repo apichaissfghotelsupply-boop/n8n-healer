@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.1.0
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.0
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -83,7 +83,14 @@ function logSheetEdit_(e, sh) {
   var single = r.getNumRows() === 1 && r.getNumColumns() === 1;
   var field = single ? String(header[r.getColumn() - 1]) : r.getA1Notation();
   logChange_('SHEET_EDIT', sh.getName(), entityId, field, single ? e.oldValue : '(หลายช่อง)', single ? e.value : '(หลายช่อง)', 'แก้ไขตรงในแท็บฐานข้อมูล', 'SHEET_EDIT');
-  flushLog_();
+  try {
+    withLockWait_(8000, function () { flushLog_(); });
+  } catch (busy) {
+    // รอ Lock ไม่ได้ (มีคนกำลังบันทึก) — ต่อท้ายด้วย appendRow ซึ่ง Google เขียนต่อท้ายแบบ atomic เพื่อไม่ให้ประวัติหาย
+    var tb = openTable_('changelog');
+    __logBuffer.forEach(function (row) { row.logId = 'LOG-E' + Date.now().toString(36) + shortUid_().slice(0, 4); tb.sh.appendRow(toRowArray_(tb, row)); });
+    __logBuffer = [];
+  }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
   }
@@ -163,9 +170,7 @@ function removeAutoRefresh(silent) {
 function scheduledRefresh() {
   var h = Math.floor(minOfDay_(nowLM_()) / 60);
   if (h < 6 || h > 21) return;
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(10000)) return;
-  try { refreshAll_(); } finally { lock.releaseLock(); }
+  try { withLockWait_(10000, function () { refreshAll_(); }); } catch (e) { /* มีคนกำลังบันทึก → ข้ามรอบนี้ */ }
 }
 
 /* ---------------- ตรวจความถูกต้องของข้อมูล ---------------- */
@@ -174,6 +179,10 @@ function scheduledRefresh() {
 function integrityReport_() {
   clearTableCache_();
   var data = loadData_(), m = buildModel_(data), issues = [];
+  pendingRequests_().forEach(function (q) {
+    issues.push('คำขอที่บันทึกค้าง ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ' · เริ่ม ' + q.startedAt + ') — ' +
+      (q.lastError || 'ยังเขียนไม่ครบ') + ' → บันทึกรายการใดก็ได้หรือรีเฟรช ระบบจะทำต่อให้ครบ (ถ้าซ้ำหลายครั้งให้ตรวจแท็บ SYS_Requests)');
+  });
   var check = function (t, key, label) {
     var seen = {};
     data[t].forEach(function (r) { var id = str_(r[key]); if (!id) issues.push(label + ': แถว ' + r._row + ' ไม่มีรหัส'); else if (seen[id]) issues.push(label + ': รหัสซ้ำ ' + id + ' (แถว ' + seen[id] + ' และ ' + r._row + ')'); else seen[id] = r._row; });
@@ -217,8 +226,8 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.1.0';
-var SCHEMA_VERSION = 2;
+var APP_VERSION = '1.2.0';
+var SCHEMA_VERSION = 3;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
 var SH = {
@@ -242,7 +251,8 @@ var SH = {
   STD: 'CFG_Standards',
   SET: 'CFG_Settings',
   LISTS: 'CFG_Lists',
-  LOG: 'LOG_Changes'
+  LOG: 'LOG_Changes',
+  REQ: 'SYS_Requests'
 };
 
 var VIEW_SHEETS = [SH.CUT, SH.SEW, SH.WEEK, SH.TRACK, SH.DASH, SH.JOBS];
@@ -503,6 +513,24 @@ var SCHEMA = {
       ['New Value', 'text', 'ค่าใหม่', 'SYS'],
       ['Reason', 'text', 'เหตุผล', 'SYS'],
       ['Source', 'text', 'ช่องทาง FORM / SHEET_EDIT / SETUP / DEMO', 'SYS']
+    ]
+  },
+  requests: {
+    sheet: SH.REQ, id: null, title: 'Request Journal (บันทึกคำขอจากฟอร์ม: กันบันทึกซ้ำ และทำรายการที่บันทึกค้างให้ครบ)',
+    fields: [
+      ['Request ID', 'id', 'รหัสคำขอจากฟอร์ม — ส่งคำขอเดิมซ้ำจะได้ผลเดิม ไม่บันทึกซ้ำ', 'SYS'],
+      ['Part', 'number', '0 = แถวหลักของคำขอ · 1, 2, … = ส่วนต่อของข้อมูลที่จะเขียน (ลบทิ้งเมื่อทำครบ)', 'SYS'],
+      ['Status', 'id', 'PENDING = เขียนยังไม่ครบ (ระบบจะทำต่อให้ครบ) · DONE = ครบแล้ว · ABORTED = ไม่ได้เขียนอะไร · ABANDONED = ผู้ดูแลสั่งไม่ทำต่อ', 'SYS'],
+      ['Parts', 'number', 'จำนวนส่วนของข้อมูลที่จะเขียน', 'SYS'],
+      ['Action', 'id', 'ชื่อคำสั่ง เช่น SEWING_TX, CREATE_ORDER', 'SYS'],
+      ['Target', 'id', 'งาน/ใบสั่งผลิต/รายการที่คำขออ้างถึง', 'SYS'],
+      ['User', 'id', 'ผู้บันทึก', 'SYS'],
+      ['Started At', 'id', 'เวลาเริ่ม (ข้อความ yyyy-mm-ddThh:mm)', 'SYS'],
+      ['Finished At', 'id', 'เวลาที่ทำครบ', 'SYS'],
+      ['Attempts', 'number', 'จำนวนครั้งที่พยายามเขียน', 'SYS'],
+      ['Last Error', 'id', 'ข้อผิดพลาดล่าสุดระหว่างเขียน', 'SYS'],
+      ['Result', 'json', 'ผลลัพธ์ที่ตอบกลับฟอร์ม (ใช้ตอบคำขอซ้ำ)', 'SYS'],
+      ['Payload', 'json', 'ข้อมูลที่จะเขียนทั้งหมดของคำขอ (ลบเมื่อทำครบ)', 'SYS']
     ]
   }
 };
@@ -957,10 +985,18 @@ function currentUser_() {
 }
 
 /** ทำงานภายใต้ Document Lock ป้องกันการบันทึกชนกันเมื่อใช้งานพร้อมกัน */
-function withLock_(fn) {
+/**
+ * ทำงานภายใต้ Document Lock — ทุกการเขียนข้อมูลร่วม (DB_ / LOG_ / SYS_ / หน้าจอ 01–06) ต้องผ่านฟังก์ชันนี้
+ * เรียกซ้อนได้: ถ้าถือ Lock อยู่แล้วจะไม่ขอ/ปลดซ้ำ (releaseLock ของ Apps Script ปลดทันทีไม่นับชั้น)
+ */
+var __lockDepth = 0;
+function withLock_(fn) { return withLockWait_(30000, fn); }
+function withLockWait_(ms, fn) {
+  if (__lockDepth > 0) return fn();
   var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(30000)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
-  try { return fn(); } finally { lock.releaseLock(); }
+  if (!lock.tryLock(ms)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
+  __lockDepth++;
+  try { return fn(); } finally { __lockDepth--; lock.releaseLock(); }
 }
 
 /**
@@ -1209,15 +1245,18 @@ function calendarIssue_(m, resId, s, e) {
   return issues.length ? issues.join(' · ') : null;
 }
 
+var WORK_SEARCH_DAYS = 120; // ขอบเขตค้นหาเวลาทำงานล่วงหน้า (วัน)
+
 /**
  * คำนวณเวลาสิ้นสุดจากเวลาเริ่ม + นาทีทำงาน โดยเดินตามช่วงพร้อมทำงานของทรัพยากร (ข้ามพัก/วันหยุด)
  * ถ้าไม่มีปฏิทิน (ภายนอก) จะบวกเวลาตรง ๆ
+ * @return {number|null} null = หาเวลาทำงานพอไม่พบภายใน WORK_SEARCH_DAYS วัน (เช่น ลายาว) — ห้ามเดาเวลาจบ
  */
 function addWorkingMinutes_(m, resId, startLM, minutes) {
   var res = m.res[resId];
   if (!res || res.external || minutes <= 0) return startLM + Math.max(0, minutes);
   var left = minutes, day = dayOf_(startLM);
-  for (var guard = 0; guard < 120; guard++, day++) {
+  for (var guard = 0; guard < WORK_SEARCH_DAYS; guard++, day++) {
     var w = dayProfile_(m, resId, day).windows;
     for (var i = 0; i < w.length; i++) {
       var a = Math.max(w[i][0], startLM), b = w[i][1];
@@ -1226,7 +1265,7 @@ function addWorkingMinutes_(m, resId, startLM, minutes) {
       left -= (b - a);
     }
   }
-  return startLM + minutes; // หาไม่พบใน 120 วัน
+  return null; // หาไม่พบในขอบเขตค้นหา
 }
 
 /** วันทำงานของบริษัท (ตามปฏิทินเริ่มต้น และวันหยุด ALL) */
@@ -2272,25 +2311,43 @@ function appendWithTable_(tb, objs) {
   return { start: start, data: data };
 }
 
-/* ---------------- Unit of Work: เขียนทั้งหมดหรือไม่เขียนเลย ----------------
- * ระหว่างคำสั่งจากฟอร์ม (runAction_) การเขียนทุกครั้งถูกเก็บไว้ในคิวก่อน และ cache ในหน่วยความจำถูกอัปเดตทันที
- * (โค้ดส่วนถัดไปจึงเห็นค่าล่าสุด) — เมื่อคำสั่งทำงานจบโดยไม่มี error จึงเขียนลงชีตจริงตามลำดับ (commit)
- * ถ้ามี error ระหว่างทาง คิวทั้งหมดถูกทิ้ง (rollback) → ไม่มีการบันทึกบางส่วน
+/* ---------------- Unit of Work: เก็บ “สิ่งที่จะเขียน” เป็นข้อมูล ----------------
+ * ระหว่างคำสั่งจากฟอร์ม (runAction_) การเขียนทุกครั้งถูกเก็บเป็นรายการ (op) ที่อ้างแถวด้วยรหัส ไม่ใช่เลขแถว
+ * และ cache ในหน่วยความจำถูกอัปเดตทันที (โค้ดส่วนถัดไปจึงเห็นค่าล่าสุด)
+ *  - คำสั่งไม่ผ่านการตรวจ (error ก่อน commit) → ทิ้งรายการทั้งหมด ไม่มีอะไรถูกเขียน
+ *  - คำสั่งผ่าน → Journal.gs บันทึกรายการทั้งหมดลง SYS_Requests ก่อน แล้วจึงเขียนจริง (ทำซ้ำได้โดยไม่เกิดข้อมูลซ้ำ)
+ * ชนิดของ op: append {t, rows} · update {t, key, changes} · delete {t, keys} · list {name, value}
  */
 var __uow = null;
 
-function beginUow_() { __uow = { ops: [], rowWrites: {} }; }
+function beginUow_() { __uow = { ops: [], upd: {} }; }
 function inUow_() { return __uow !== null; }
 function rollbackUow_() { __uow = null; clearTableCache_(); }
-function commitUow_() {
-  var u = __uow;
-  __uow = null;
-  if (!u) return 0;
-  for (var i = 0; i < u.ops.length; i++) u.ops[i]();
-  return u.ops.length;
+/** ดึงรายการเขียนออกจาก Unit of Work (Journal.gs เป็นผู้เขียนจริง) */
+function takeUowOps_() { var u = __uow; __uow = null; return u ? u.ops : []; }
+
+/** รหัสแถวที่ใช้อ้างอิงตอนเขียน/เขียนซ้ำ: รหัสของตาราง (ปฏิทินใช้ Calendar ID + Weekday) */
+function rowKeyOfObj_(t, o) {
+  if (t === 'calendars') return o.calendarId === undefined || o.calendarId === '' ? '' : str_(o.calendarId) + '|' + str_(o.weekday);
+  var id = SCHEMA[t].id;
+  return id ? str_(o[fieldKey_(id)]) : '';
 }
-/** งานเขียนอื่น ๆ (เช่น เพิ่มชื่อลูกค้าลงรายการ) ให้รอ commit พร้อมกัน */
-function deferWrite_(fn) { if (__uow) __uow.ops.push(fn); else fn(); }
+/** เฉพาะฟิลด์ที่อยู่ใน SCHEMA (ใช้เก็บลง Journal) */
+function schemaFields_(t, o) {
+  var out = {}, f = SCHEMA[t].fields;
+  for (var i = 0; i < f.length; i++) { var k = fieldKey_(f[i][0]); if (o[k] !== undefined) out[k] = o[k]; }
+  return out;
+}
+function isSchemaField_(t, k) {
+  var f = SCHEMA[t].fields;
+  for (var i = 0; i < f.length; i++) if (fieldKey_(f[i][0]) === k) return true;
+  return false;
+}
+/** เพิ่มค่าลงรายการผู้ใช้ใน CFG_Lists (ภายในคำสั่งจากฟอร์ม = เก็บเป็น op รอเขียนพร้อมกัน) */
+function queueListAdd_(listName, value) {
+  if (__uow) __uow.ops.push({ op: 'list', name: listName, value: value });
+  else addToUserListNow_(listName, value);
+}
 
 function appendData_(tb, data) {
   var sh = tb.sh;
@@ -2309,9 +2366,13 @@ function appendRows_(t, objs) {
   var data = objs.map(function (o) { return toRowArray_(tb, o); });
   var start;
   if (__uow) {
+    var keyed = objs.map(function (o) {
+      if ((SCHEMA[t].id || t === 'calendars') && !rowKeyOfObj_(t, o)) throw new Error('ภายในระบบ: แถวใหม่ของ ' + SCHEMA[t].sheet + ' ไม่มีรหัส');
+      return schemaFields_(t, o);
+    });
     start = cache.nextRow || (Math.max(tb.sh.getLastRow(), 1) + 1);
     cache.nextRow = start + data.length;
-    __uow.ops.push(function () { appendData_(tb, data); });
+    __uow.ops.push({ op: 'append', t: t, rows: keyed });
   } else {
     start = appendData_(tb, data);
   }
@@ -2324,24 +2385,22 @@ function appendRows_(t, objs) {
 
 /** แก้ไขบางฟิลด์ของแถวเดียว (อ่านค่าปัจจุบันจาก cache แล้วเขียนทั้งแถวครั้งเดียว — แก้แถวเดิมซ้ำในคำสั่งเดียวกันจะรวมเป็นการเขียนครั้งเดียว) */
 function updateRow_(t, rowObj, changes) {
-  var tb = tableOf_(t), cache = __tableCache[t];
-  if (__uow && cache && cache.deletedPending) throw new Error('ภายในระบบ: แก้แถวหลังลบแถวของตาราง ' + t + ' ในคำสั่งเดียวกันไม่ได้');
+  var tb = tableOf_(t);
+  if (__uow) {
+    // เก็บเฉพาะฟิลด์ที่เปลี่ยน อ้างแถวด้วยรหัส — แก้แถวเดิมซ้ำในคำสั่งเดียวกันรวมเป็น op เดียว
+    var key = rowKeyOfObj_(t, rowObj);
+    if (!key) throw new Error('ภายในระบบ: แก้แถวที่ไม่มีรหัสของ ' + SCHEMA[t].sheet + ' ไม่ได้');
+    var uk = t + '|' + key, op = __uow.upd[uk];
+    if (!op) { op = { op: 'update', t: t, key: key, changes: {} }; __uow.upd[uk] = op; __uow.ops.push(op); }
+    for (var c0 in changes) if (isSchemaField_(t, c0)) op.changes[c0] = changes[c0];
+    for (var c1 in changes) if (tb.col[c1] !== undefined) rowObj[c1] = changes[c1];
+    return;
+  }
   var base = new Array(tb.width);
   for (var k in tb.col) base[tb.col[k]] = rowObj[k];
   var arr = toRowArray_(tb, changes, base);
   for (var c in changes) if (tb.col[c] !== undefined) rowObj[c] = changes[c];
-  var r = rowObj._row;
-  if (__uow) {
-    var key = t + ':' + r;
-    var first = !__uow.rowWrites[key];
-    __uow.rowWrites[key] = arr;
-    if (first) {
-      var u = __uow;
-      u.ops.push(function () { tb.sh.getRange(r, 1, 1, tb.width).setValues([u.rowWrites[key]]); });
-    }
-  } else {
-    tb.sh.getRange(r, 1, 1, tb.width).setValues([arr]);
-  }
+  tb.sh.getRange(rowObj._row, 1, 1, tb.width).setValues([arr]);
 }
 
 /** ลบแถว (ใช้กับแผนรับคืนรายงวดและปฏิทินเท่านั้น) — ลบจากล่างขึ้นบน */
@@ -2351,10 +2410,11 @@ function deleteRows_(t, rowObjs) {
   var exec = function () { for (var i = 0; i < rows.length; i++) tb.sh.deleteRow(rows[i]); };
   if (__uow) {
     var cache = __tableCache[t];
+    var keys = rowObjs.map(function (r) { return rowKeyOfObj_(t, r); });
+    if (keys.some(function (k) { return !k; })) throw new Error('ภายในระบบ: ลบแถวที่ไม่มีรหัสของ ' + SCHEMA[t].sheet + ' ไม่ได้');
     cache.nextRow = (cache.nextRow || (Math.max(tb.sh.getLastRow(), 1) + 1)) - rows.length;
     cache.rows = cache.rows.filter(function (r) { return rowObjs.indexOf(r) < 0; });
-    cache.deletedPending = true;
-    __uow.ops.push(exec);
+    __uow.ops.push({ op: 'delete', t: t, keys: keys });
   } else {
     exec();
     delete __tableCache[t];
@@ -2420,8 +2480,9 @@ function logDiff_(action, entity, entityId, rowObj, changes, reason, skipKeys) {
   }
 }
 
-function flushLog_() {
-  if (!__logBuffer.length) return;
+/** ดึงแถว Change Log ที่รอเขียน พร้อมออกรหัส LOG- (ต้องเรียกภายใต้ Lock) */
+function takeLogRows_() {
+  if (!__logBuffer.length) return [];
   // ไม่อ่าน Change Log ทั้งแท็บ (อาจยาวมาก) — ใช้ตัวนับ + ตรวจรหัสแถวสุดท้าย
   var tb = openTable_('changelog');
   var existing = {};
@@ -2432,31 +2493,346 @@ function flushLog_() {
   }
   var rows = __logBuffer.map(function (e) { e.logId = nextId_('LOG-', 6, existing); return e; });
   __logBuffer = [];
-  appendWithTable_(tb, rows);
+  return rows;
 }
 
-/* ---------------- กันบันทึกซ้ำ ---------------- */
-
-function isDuplicateRequest_(requestId) {
-  if (!requestId) return false;
-  try {
-    if (CacheService.getDocumentCache().get('REQ_' + requestId)) return true;
-  } catch (e) { /* ignore */ }
-  var tx = readRows_('sewtx');
-  for (var i = 0; i < tx.length; i++) if (str_(tx[i].requestId) === requestId) return true;
-  var out = readRows_('outlog');
-  for (var k = 0; k < out.length; k++) if (str_(out[k].requestId) === requestId) return true;
-  return false;
+/** เขียน Change Log ที่รอไว้ทันที (ใช้กับ Setup / DEMO / การแก้ไขตรงในชีต — คำสั่งจากฟอร์มเขียนผ่าน Journal) */
+function flushLog_() {
+  var rows = takeLogRows_();
+  if (rows.length) appendWithTable_(openTable_('changelog'), rows);
 }
 
-function markRequestDone_(requestId) {
-  if (!requestId) return;
-  try { CacheService.getDocumentCache().put('REQ_' + requestId, '1', 21600); } catch (e) { /* ignore */ }
-}
+/* กันบันทึกซ้ำ / ทำคำขอที่บันทึกค้างให้ครบ → ดู Journal.gs */
 
 /** เวลาอัปเดตล่าสุดของหน้าจอ */
 function setLastRefresh_(view) {
   try { PropertiesService.getDocumentProperties().setProperty('LAST_REFRESH_' + view, String(nowDate_().getTime())); } catch (e) { /* ignore */ }
+}
+
+
+/* ===================== Journal.gs ===================== */
+/**
+ * Journal.gs — บันทึกคำขอ (Request Journal) ใน SYS_Requests
+ *
+ * ปัญหาที่แก้: Google Sheets ไม่มี transaction — ถ้าเขียนลงชีตไปบางส่วนแล้วล้มเหลว ข้อมูลจะค้างครึ่งทาง
+ * และ cache กันบันทึกซ้ำอาจถูกลบก่อนเวลา (Google ระบุว่าไม่รับประกันอายุ cache)
+ *
+ * หลักการ (เขียนล่วงหน้าแล้วทำซ้ำได้ — redo journal):
+ *  1) คำสั่งผ่านการตรวจครบแล้ว → เก็บ “รายการที่จะเขียนทั้งหมด” (op ที่อ้างแถวด้วยรหัส) ลง SYS_Requests สถานะ PENDING ในการเขียนครั้งเดียว
+ *  2) เขียนข้อมูลจริงตามรายการ → ทุก op ทำซ้ำได้: เพิ่มแถวเฉพาะรหัสที่ยังไม่มี · แก้แถวตามรหัส · ลบแถวตามรหัส
+ *  3) ครบแล้ว → สถานะ DONE + เก็บผลลัพธ์ไว้ตอบคำขอซ้ำ (ลบข้อมูลที่จะเขียนทิ้ง)
+ *  ถ้าล้มกลางข้อ 2 → คงสถานะ PENDING · คำสั่ง/การรีเฟรชครั้งถัดไป (ของใครก็ได้) ทำต่อให้ครบก่อนเสมอ
+ *  ส่งคำขอเดิมซ้ำ (Request ID เดิม) → ได้ผลเดิม ไม่เกิดรายการซ้ำ แม้ cache ถูกลบ
+ * ทุกฟังก์ชันในไฟล์นี้ต้องเรียกภายใต้ Document Lock
+ */
+
+var JOURNAL_CHUNK = 40000;       // ความยาวสูงสุดต่อเซลล์ที่ใช้ (Google Sheets รับได้ 50,000 ตัวอักษร)
+var JOURNAL_KEEP_DAYS = 7;       // เก็บประวัติคำขอที่ทำครบแล้วไว้กันบันทึกซ้ำกี่วัน
+var JOURNAL_PRUNE_AT = 1500;     // เริ่มลบประวัติเก่าเมื่อแท็บยาวเกินกี่แถว
+var CHANGELOG_TAIL = 3000;       // ตรวจรหัสซ้ำของ Change Log เฉพาะช่วงท้าย (แท็บนี้ยาวมาก)
+
+/* ---------------- แปลงค่าให้เก็บเป็น JSON ได้ (รวมวันที่) ---------------- */
+function jEnc_(v) {
+  if (isDate_(v)) return { $d: v.getTime() };
+  if (Array.isArray(v)) return v.map(jEnc_);
+  if (v && typeof v === 'object') { var o = {}; for (var k in v) if (k !== '_row') o[k] = jEnc_(v[k]); return o; }
+  return v;
+}
+function jDec_(v) {
+  if (Array.isArray(v)) return v.map(jDec_);
+  if (v && typeof v === 'object') {
+    if (typeof v.$d === 'number' && Object.keys(v).length === 1) return new Date(v.$d);
+    var o = {}; for (var k in v) o[k] = jDec_(v[k]); return o;
+  }
+  return v;
+}
+function shortUid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
+function shortErr_(e) { var s = (e && e.message) ? e.message : String(e); return s.length > 300 ? s.slice(0, 300) + '…' : s; }
+
+/** สิ่งที่คำขออ้างถึง — ใช้ยืนยันว่าคำขอซ้ำเป็นรายการเดียวกันจริง */
+function targetOf_(p) {
+  p = p || {};
+  return str_(p.jobId || p.pdnId || p.batchId || p.lineId || p.entryId || p.resId || '');
+}
+/** ผลลัพธ์ที่เก็บไว้ตอบคำขอซ้ำ (ไม่รวมคำเตือนเฉพาะครั้ง) */
+function jResult_(out) {
+  var r = {};
+  for (var k in out) if (['ok', 'warnings', 'refresh', 'needConfirm', 'duplicate'].indexOf(k) < 0) r[k] = out[k];
+  var s = JSON.stringify(jEnc_(r));
+  return s.length > JOURNAL_CHUNK ? JSON.stringify({ message: String(out.message || '') }) : s;
+}
+
+/* ---------------- อ่าน / เขียนแถวของ SYS_Requests ---------------- */
+function jRowObj_(tb, arr) { var o = {}; for (var k in tb.col) o[k] = arr[tb.col[k]]; return o; }
+
+/** แท็บ SYS_Requests (สร้างให้เองถ้ายังไม่มี เช่น อัปเกรดโค้ดแล้วยังไม่ได้รัน Setup) */
+function journalTable_() {
+  if (!ss_().getSheetByName(SH.REQ)) {
+    ensureTable_('requests');
+    var sh = ss_().getSheetByName(SH.REQ);
+    if (sh) sh.hideSheet();
+  }
+  return openTable_('requests');
+}
+
+/** อ่านดัชนีคำขอทั้งหมด → { tb, vals, heads:[{row, head}], byRid } */
+function readJournal_() {
+  var tb = journalTable_();
+  var last = tb.sh.getLastRow();
+  var vals = last >= 2 ? tb.sh.getRange(2, 1, last - 1, tb.width).getValues() : [];
+  var heads = [], byRid = {};
+  for (var i = 0; i < vals.length; i++) {
+    var h = jRowObj_(tb, vals[i]);
+    if (!str_(h.requestId) || num_(h.part) !== 0) continue;
+    h.status = str_(h.status).toUpperCase();
+    var jr = { tb: tb, row: i + 2, head: h };
+    heads.push(jr);
+    byRid[str_(h.requestId)] = jr;
+  }
+  return { tb: tb, vals: vals, heads: heads, byRid: byRid };
+}
+
+/** ข้อมูลที่จะเขียนของคำขอ (ต่อจากหลายแถวถ้ายาว) — null ถ้าไม่ครบ */
+function journalPayload_(J, jr) {
+  var h = jr.head, parts = num_(h.parts) || 1;
+  var s = h.payload === null || h.payload === undefined ? '' : String(h.payload);
+  for (var p = 1; p < parts; p++) {
+    var r = J.vals[jr.row - 2 + p];
+    if (!r) return null;
+    var o = jRowObj_(J.tb, r);
+    if (str_(o.requestId) !== str_(h.requestId) || num_(o.part) !== p) return null;
+    s += o.payload === null || o.payload === undefined ? '' : String(o.payload);
+  }
+  return s;
+}
+
+/** เขียนคำขอใหม่สถานะ PENDING (แถวหลัก + ส่วนต่อ) ในการเขียนครั้งเดียว */
+function writeJournal_(head, payload) {
+  var tb = journalTable_();
+  var chunks = [];
+  for (var i = 0; i < payload.length; i += JOURNAL_CHUNK) chunks.push(payload.slice(i, i + JOURNAL_CHUNK));
+  if (!chunks.length) chunks.push('');
+  head.parts = chunks.length;
+  head.payload = chunks[0];
+  var rows = [head];
+  for (var c = 1; c < chunks.length; c++) rows.push({ requestId: head.requestId, part: c, parts: chunks.length, action: head.action, payload: chunks[c] });
+  var start = appendData_(tb, rows.map(function (o) { return toRowArray_(tb, o); }));
+  return { tb: tb, row: start, head: head };
+}
+
+function updateJournalHead_(jr, changes) {
+  for (var k in changes) jr.head[k] = changes[k];
+  jr.tb.sh.getRange(jr.row, 1, 1, jr.tb.width).setValues([toRowArray_(jr.tb, jr.head)]);
+}
+
+/** ทำครบแล้ว: DONE + ลบข้อมูลที่จะเขียน (ส่วนต่อถูกลบทิ้ง) */
+function finishJournal_(jr, recovered) {
+  var parts = num_(jr.head.parts) || 1;
+  updateJournalHead_(jr, { status: 'DONE', finishedAt: toInputDT_(nowDate_()), lastError: recovered ? 'ทำต่อให้ครบอัตโนมัติ' : '', payload: '' });
+  if (parts > 1) jr.tb.sh.deleteRows(jr.row + 1, parts - 1);
+}
+
+/* ---------------- ค้นหาคำขอเดิม (กันบันทึกซ้ำ) ---------------- */
+
+/** cache เป็นทางลัด · SYS_Requests เป็นหลักฐานถาวร · รหัสคำขอในธุรกรรมเดิม (ก่อน v1.2) เป็นทางสำรอง */
+function lookupRequest_(rid, J) {
+  if (!rid) return null;
+  try {
+    var c = CacheService.getDocumentCache().get('REQ_' + rid);
+    if (c) {
+      if (c === '1') return { status: 'DONE', legacy: true };
+      var o = JSON.parse(c);
+      return { status: 'DONE', action: o.a, target: o.t, result: o.r };
+    }
+  } catch (e) { /* cache ใช้ไม่ได้ → อ่านจากชีต */ }
+  var jr = (J || readJournal_()).byRid[rid];
+  if (jr) return { status: jr.head.status, action: str_(jr.head.action), target: str_(jr.head.target), result: String(jr.head.result || ''), jr: jr };
+  var tx = readRows_('sewtx');
+  for (var i = 0; i < tx.length; i++) if (str_(tx[i].requestId) === rid) return { status: 'DONE', legacy: true };
+  var out = readRows_('outlog');
+  for (var k = 0; k < out.length; k++) if (str_(out[k].requestId) === rid) return { status: 'DONE', legacy: true };
+  return null;
+}
+function sameRequest_(prev, name, p) { return !!prev.legacy || (prev.action === name && prev.target === targetOf_(p)); }
+
+function cacheRequest_(rid, name, p, result) {
+  try { CacheService.getDocumentCache().put('REQ_' + rid, JSON.stringify({ a: name, t: targetOf_(p), r: result }), 21600); } catch (e) { /* ignore */ }
+}
+
+/** คำตอบของคำขอซ้ำ: ผลเดิมของรายการที่บันทึกไว้ */
+function duplicateResult_(prev) {
+  var r = {};
+  try { r = prev.result ? jDec_(JSON.parse(prev.result)) : {}; } catch (e) { r = {}; }
+  var orig = r.message ? String(r.message) : '';
+  r.ok = true; r.duplicate = true; r.warnings = [];
+  r.message = 'รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ)' + (orig ? ' · ' + orig : '');
+  return r;
+}
+
+/* ---------------- ทำคำขอที่ค้างให้ครบ ---------------- */
+
+/** คำขอที่ยังเขียนไม่ครบ (ใช้แสดงในเมนูตรวจความถูกต้องของข้อมูล) */
+function pendingRequests_() {
+  try {
+    return readJournal_().heads.filter(function (jr) { return jr.head.status === 'PENDING'; }).map(function (jr) {
+      var h = jr.head;
+      return { requestId: str_(h.requestId), action: str_(h.action), target: str_(h.target), user: str_(h.user), startedAt: str_(h.startedAt), attempts: num_(h.attempts), lastError: str_(h.lastError) };
+    });
+  } catch (e) { return []; }
+}
+
+/**
+ * ทำคำขอ PENDING ให้ครบ (เรียกก่อนทุกคำสั่งจากฟอร์มและทุกการรีเฟรช ภายใต้ Lock)
+ * @return {Array} คำขอที่ทำต่อให้ครบในรอบนี้
+ * ทำต่อไม่สำเร็จ → throw (คำสั่งใหม่จะไม่ถูกบันทึกทับข้อมูลที่ยังค้าง)
+ */
+function recoverPendingRequests_(J0) {
+  var J = J0 || readJournal_(), done = [];
+  var pend = J.heads.filter(function (jr) { return jr.head.status === 'PENDING'; });
+  for (var i = 0; i < pend.length; i++) {
+    J = i ? readJournal_() : J;
+    var jr = J.byRid[str_(pend[i].head.requestId)];
+    if (!jr || jr.head.status !== 'PENDING') continue;
+    var payload = journalPayload_(J, jr);
+    if (payload === null) {
+      updateJournalHead_(jr, { status: 'ABORTED', finishedAt: toInputDT_(nowDate_()), lastError: 'ข้อมูลคำขอไม่ครบ — ยังไม่ได้เขียนข้อมูลใด ๆ' });
+      continue;
+    }
+    try {
+      applyOps_(jDec_(JSON.parse(payload)).ops);
+    } catch (e) {
+      clearTableCache_();
+      try { updateJournalHead_(jr, { attempts: num_(jr.head.attempts) + 1, lastError: shortErr_(e) }); } catch (x) { /* ignore */ }
+      throw new Error('มีคำขอที่บันทึกค้าง ' + str_(jr.head.requestId) + ' (' + str_(jr.head.action) + (str_(jr.head.target) ? ' · ' + str_(jr.head.target) : '') +
+        ') และระบบทำต่อให้ครบไม่สำเร็จ: ' + shortErr_(e) + ' — ลองใหม่อีกครั้ง หากยังไม่ได้ให้แจ้งผู้ดูแลระบบ (ดูแท็บ SYS_Requests)');
+    }
+    jr.head.attempts = num_(jr.head.attempts) + 1;
+    finishJournal_(jr, true);
+    done.push({ requestId: str_(jr.head.requestId), action: str_(jr.head.action), target: str_(jr.head.target) });
+  }
+  if (done.length) clearTableCache_();
+  return done;
+}
+
+/* ---------------- บันทึกคำสั่งจากฟอร์ม ---------------- */
+
+/**
+ * เขียนผลของคำสั่งที่ผ่านการตรวจแล้ว: Journal (PENDING) → เขียนจริง → DONE
+ * ล้มเหลวระหว่างเขียนจริง → throw พร้อมข้อความให้กดบันทึกซ้ำ (คำขอยังค้างใน Journal และจะถูกทำต่อให้ครบ)
+ */
+function commitRequest_(name, p, rid, out) {
+  var ops = takeUowOps_();
+  var logs = takeLogRows_();
+  if (logs.length) ops.push({ op: 'append', t: 'changelog', rows: logs.map(function (r) { return schemaFields_('changelog', r); }) });
+  var result = jResult_(out);
+  if (!ops.length) { cacheRequest_(rid, name, p, result); return; }
+  var head = {
+    requestId: rid, part: 0, status: 'PENDING', parts: 1, action: name, target: targetOf_(p), user: currentUser_(),
+    startedAt: toInputDT_(nowDate_()), finishedAt: '', attempts: 1, lastError: '', result: result, payload: ''
+  };
+  var jr;
+  try {
+    jr = writeJournal_(head, JSON.stringify(jEnc_({ v: 1, ops: ops })));
+  } catch (e) {
+    throw new Error('บันทึกไม่สำเร็จ: เขียนบันทึกคำขอไม่ได้ (' + shortErr_(e) + ') — ยังไม่มีข้อมูลใดถูกบันทึก ลองใหม่ได้');
+  }
+  clearTableCache_();
+  try {
+    applyOps_(ops);
+  } catch (e2) {
+    clearTableCache_();
+    try { updateJournalHead_(jr, { lastError: shortErr_(e2) }); } catch (x) { /* ignore */ }
+    throw new Error('บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (' + shortErr_(e2) + ') — ระบบจำคำขอนี้ไว้แล้ว (รหัส ' + rid +
+      ') กด “บันทึก” อีกครั้งเพื่อทำส่วนที่เหลือให้ครบ โดยไม่เกิดรายการซ้ำ');
+  }
+  try { finishJournal_(jr, false); } catch (e3) { /* ข้อมูลครบแล้ว — คำสั่งถัดไปจะปิดสถานะคำขอนี้ให้ */ }
+  cacheRequest_(rid, name, p, result);
+  try { if (jr.row > JOURNAL_PRUNE_AT) pruneJournal_(); } catch (e4) { /* ignore */ }
+}
+
+/** ลบประวัติคำขอที่ทำครบแล้วและเก่ากว่า JOURNAL_KEEP_DAYS วัน (เฉพาะช่วงต้นแท็บที่ต่อเนื่องกัน) */
+function pruneJournal_() {
+  var J = readJournal_(), cutoff = nowLM_() - JOURNAL_KEEP_DAYS * DAY_MIN, n = 0;
+  for (var i = 0; i < J.vals.length; i++) {
+    var o = jRowObj_(J.tb, J.vals[i]);
+    var st = str_(o.status).toUpperCase();
+    if (num_(o.part) !== 0) { var hd = J.byRid[str_(o.requestId)]; if (!hd || hd.head.status !== 'PENDING') { n++; continue; } break; }
+    if (st === 'PENDING') break;
+    var t = toLM_(parseLocalDateTime_(str_(o.finishedAt) || str_(o.startedAt)));
+    if (t === null || t > cutoff) break;
+    n++;
+  }
+  if (n > 0) J.tb.sh.deleteRows(2, n);
+  return n;
+}
+
+/* ---------------- เขียนจริงตามรายการ (ทำซ้ำได้) ---------------- */
+
+function jKeyCols_(t, tb) {
+  if (t === 'calendars') return [tb.col.calendarId, tb.col.weekday];
+  var id = SCHEMA[t].id ? fieldKey_(SCHEMA[t].id) : null;
+  return id && tb.col[id] !== undefined ? [tb.col[id]] : [];
+}
+function jKeyOfArr_(t, cols, arr, offset) {
+  if (!cols.length) return '';
+  var parts = [];
+  for (var i = 0; i < cols.length; i++) { var v = arr[cols[i] - (offset || 0)]; if (i === 0 && (v === '' || v === null || v === undefined)) return ''; parts.push(str_(v)); }
+  return parts.join('|');
+}
+
+/**
+ * เลขแถวของแต่ละรหัส (อ่านเฉพาะคอลัมน์รหัส ไม่อ่านทั้งตาราง — Change Log อ่านเฉพาะช่วงท้ายเพราะยาวมาก)
+ * keys[รหัส] = [เลขแถว, …] (ปกติมีแถวเดียว)
+ */
+function jKeys_(st, t) {
+  if (st['k:' + t]) return st['k:' + t];
+  var tb = openTable_(t), last = tb.sh.getLastRow(), cols = jKeyCols_(t, tb), keys = {};
+  var base = 2, n = Math.max(0, last - 1);
+  if (t === 'changelog' && n > CHANGELOG_TAIL) { base = last - CHANGELOG_TAIL + 1; n = CHANGELOG_TAIL; }
+  if (n > 0 && cols.length) {
+    var c0 = Math.min.apply(null, cols), c1 = Math.max.apply(null, cols);
+    var vals = tb.sh.getRange(base, c0 + 1, n, c1 - c0 + 1).getValues();
+    for (var i = 0; i < vals.length; i++) { var k = jKeyOfArr_(t, cols, vals[i], c0); if (k) (keys[k] = keys[k] || []).push(base + i); }
+  }
+  return (st['k:' + t] = { tb: tb, keys: keys });
+}
+
+function applyOps_(ops) {
+  var st = {};
+  for (var i = 0; i < ops.length; i++) {
+    var op = ops[i];
+    if (op.op === 'append') jAppend_(st, op.t, op.rows);
+    else if (op.op === 'update') jUpdate_(st, op.t, op.key, op.changes);
+    else if (op.op === 'delete') jDelete_(st, op.t, op.keys);
+    else if (op.op === 'list') addToUserListNow_(op.name, op.value);
+    else throw new Error('ภายในระบบ: ไม่รู้จักรายการเขียน ' + op.op);
+  }
+}
+
+/** เพิ่มแถวเฉพาะรหัสที่ยังไม่มี */
+function jAppend_(st, t, rows) {
+  var c = jKeys_(st, t);
+  var todo = rows.filter(function (o) { var k = rowKeyOfObj_(t, o); return !k || !c.keys[k]; });
+  if (!todo.length) return;
+  var start = appendData_(c.tb, todo.map(function (o) { return toRowArray_(c.tb, o); }));
+  todo.forEach(function (o, i) { var k = rowKeyOfObj_(t, o); if (k) (c.keys[k] = c.keys[k] || []).push(start + i); });
+}
+
+/** แก้แถวตามรหัส: อ่านแถวนั้นแถวเดียว รวมค่าที่เปลี่ยน แล้วเขียนกลับ (เขียนค่าเดิมซ้ำได้) */
+function jUpdate_(st, t, key, changes) {
+  var c = jKeys_(st, t), hit = c.keys[key];
+  if (!hit || !hit.length) throw new Error('ไม่พบแถว ' + key + ' ใน ' + SCHEMA[t].sheet);
+  var rng = c.tb.sh.getRange(hit[0], 1, 1, c.tb.width), arr = rng.getValues()[0];
+  for (var k in changes) if (c.tb.col[k] !== undefined) { var v = changes[k]; arr[c.tb.col[k]] = (v === null || v === undefined) ? '' : v; }
+  rng.setValues([arr]);
+}
+
+/** ลบแถวตามรหัส (รหัสที่ไม่มีแล้ว = ข้าม) — ลบจากล่างขึ้นบน แล้วอ่านเลขแถวใหม่ */
+function jDelete_(st, t, keys) {
+  var c = jKeys_(st, t), rows = [];
+  keys.forEach(function (k) { (c.keys[k] || []).forEach(function (r) { if (rows.indexOf(r) < 0) rows.push(r); }); });
+  rows.sort(function (a, b) { return b - a; }).forEach(function (r) { c.tb.sh.deleteRow(r); });
+  if (rows.length) delete st['k:' + t];
 }
 
 
@@ -2469,7 +2845,8 @@ function setLastRefresh_(view) {
  */
 
 var OWNER_TH = { USER: 'ผู้ใช้กรอก (ผ่านฟอร์ม/แท็บตั้งค่า)', SYS: 'ระบบบันทึกให้', CALC: 'ระบบคำนวณจาก Log (ห้ามแก้เอง)' };
-var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@' };
+var VIEW_PROT_DESC = 'หน้าจอนี้ระบบสร้างให้ — แก้ได้เฉพาะช่องตัวกรองสีฟ้า (แถว 3)';
+var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@', json: '@' };
 
 var DEFAULT_STANDARDS = [
   ['STD-001', 'Napkin', '*', 'CUT', 15, 0.3, 'ผืน'],
@@ -2571,7 +2948,8 @@ function ensureTable_(t) {
       sh.getRange(2, i + 1, rowsN, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
     }
   });
-  if (sh.getName().indexOf('DB_') === 0 || sh.getName().indexOf('LOG_') === 0) {
+  if (sh.getName().indexOf('DB_') === 0 || sh.getName().indexOf('LOG_') === 0 || sh.getName().indexOf('SYS_') === 0) {
+    // สร้างการป้องกันแบบเตือนเฉพาะเมื่อยังไม่มี — มีอยู่แล้ว (เจ้าของตั้งเอง) = ไม่แตะ
     if (!sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) {
       sh.protect().setDescription('ฐานข้อมูลของระบบ — แนะนำให้แก้ผ่านเมนู SFG Production เท่านั้น').setWarningOnly(true);
     }
@@ -2696,9 +3074,15 @@ function ensureViewSheet_(name) {
     }
   });
   var prots = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET);
-  var prot = prots.length ? prots[0] : sh.protect();
-  prot.setDescription('หน้าจอนี้ระบบสร้างให้ — แก้ได้เฉพาะช่องตัวกรองสีฟ้า (แถว 3)').setWarningOnly(true);
-  if (ctrls.length) prot.setUnprotectedRanges(ctrls.map(function (c) { return sh.getRange(c.cell); }));
+  if (!prots.length) {
+    var prot = sh.protect().setDescription(VIEW_PROT_DESC).setWarningOnly(true);
+    if (ctrls.length) prot.setUnprotectedRanges(ctrls.map(function (c) { return sh.getRange(c.cell); }));
+  } else {
+    // มีการป้องกันอยู่แล้ว → คงตามที่เจ้าของตั้ง (ไม่ลดระดับเป็นแค่เตือน ไม่เปลี่ยนคำอธิบาย/ผู้แก้ไข)
+    // อัปเดตช่องตัวกรองให้เฉพาะการป้องกันแบบเตือนที่ระบบสร้างเอง
+    var own = prots.filter(function (pr) { return pr.isWarningOnly() && pr.getDescription() === VIEW_PROT_DESC; })[0];
+    if (own && ctrls.length) own.setUnprotectedRanges(ctrls.map(function (c) { return sh.getRange(c.cell); }));
+  }
   return created ? 'สร้างหน้าจอ ' + name : '';
 }
 
@@ -2725,7 +3109,7 @@ function arrangeSheets_(first) {
 /** เมนู: แสดง/ซ่อนแท็บฐานข้อมูล */
 function toggleDbSheets() {
   var ss = ss_();
-  var dbs = ss.getSheets().filter(function (s) { var n = s.getName(); return n.indexOf('DB_') === 0 || n.indexOf('LOG_') === 0; });
+  var dbs = ss.getSheets().filter(function (s) { var n = s.getName(); return n.indexOf('DB_') === 0 || n.indexOf('LOG_') === 0 || n === SH.REQ; });
   var anyHidden = dbs.some(function (s) { return s.isSheetHidden(); });
   dbs.forEach(function (s) { if (anyHidden) s.showSheet(); else s.hideSheet(); });
   ss.toast(anyHidden ? 'แสดงแท็บฐานข้อมูลแล้ว (แนะนำให้แก้ข้อมูลผ่านเมนูเท่านั้น)' : 'ซ่อนแท็บฐานข้อมูลแล้ว', APP_NAME, 5);
@@ -2746,6 +3130,7 @@ function toggleDbSheets() {
  */
 function runAction_(name, p, fn) {
   p = p || {};
+  var recovered = [];
   try {
     if (p.cardJobId && p.jobId && str_(p.cardJobId) !== str_(p.jobId)) {
       fail_('ข้อมูลบนฟอร์มแสดงงาน ' + p.cardJobId + ' แต่คำสั่งจะบันทึกที่งาน ' + p.jobId + ' — ระบบไม่บันทึก กรุณาเลือกงานใหม่อีกครั้ง');
@@ -2753,31 +3138,48 @@ function runAction_(name, p, fn) {
     var result = withLock_(function () {
       clearTableCache_();
       __logBuffer = [];
-      if (p.requestId && isDuplicateRequest_(p.requestId)) {
-        return { ok: true, duplicate: true, message: 'รายการนี้บันทึกไปแล้ว (ระบบกันบันทึกซ้ำ)' };
+      // 1) คำขอที่ค้างจากครั้งก่อน (ของใครก็ได้) ต้องถูกทำให้ครบก่อน — ไม่บันทึกทับข้อมูลครึ่ง ๆ กลาง ๆ
+      var J = readJournal_();
+      recovered = recoverPendingRequests_(J);
+      // 2) กันบันทึกซ้ำจากหลักฐานถาวร (SYS_Requests) ไม่ใช่ cache อย่างเดียว
+      var rid = str_(p.requestId);
+      if (rid) {
+        var prev = lookupRequest_(rid, recovered.length ? readJournal_() : J);
+        if (prev && prev.status === 'DONE') {
+          if (sameRequest_(prev, name, p)) return duplicateResult_(prev);
+          rid = rid + '#' + shortUid_(); // รหัสคำขอเดิมถูกใช้กับรายการอื่นแล้ว → ถือเป็นคำขอใหม่
+        }
+      } else {
+        rid = 'SRV-' + shortUid_();
       }
+      // 3) ตรวจและเตรียมรายการเขียนทั้งหมด (ยังไม่เขียนลงชีต)
       beginUow_();
+      var ctx, out;
       try {
-        var ctx = newCtx_(p);
-        var out = fn(ctx) || {};
-        if (out.needConfirm) { rollbackUow_(); __logBuffer = []; out.ok = false; return out; }
-        commitUow_();
-        flushLog_();
-        markRequestDone_(p.requestId);
-        out.ok = true;
-        out.warnings = (out.warnings || []).concat(ctx.warnings);
-        return out;
+        ctx = newCtx_(p);
+        out = fn(ctx) || {};
       } catch (inner) {
         rollbackUow_();
         __logBuffer = [];
         throw inner;
       }
+      if (out.needConfirm) { rollbackUow_(); __logBuffer = []; out.ok = false; return out; }
+      out.ok = true;
+      out.warnings = (out.warnings || []).concat(ctx.warnings);
+      // 4) เขียนผ่าน Journal: บันทึกคำขอ → เขียนจริง → ปิดคำขอ
+      commitRequest_(name, p, rid, out);
+      if (recovered.length) {
+        out.warnings.push('ระบบทำรายการที่บันทึกค้างก่อนหน้าให้ครบแล้ว: ' + recovered.map(function (x) { return x.action + (x.target ? ' ' + x.target : ''); }).join(', '));
+      }
+      return out;
     });
-    if (result.ok && !result.duplicate) result.refresh = autoRefreshEnabled_();
+    // บันทึกใหม่ หรือคำขอซ้ำที่ทำให้รายการค้างครบในรอบนี้ → หน้าจอต้องรีเฟรช
+    if (result.ok && (!result.duplicate || recovered.length)) result.refresh = autoRefreshEnabled_();
     return result;
   } catch (e) {
     __logBuffer = [];
     if (inUow_()) rollbackUow_();
+    clearTableCache_();
     return { ok: false, message: (e && e.message) ? e.message : String(e) };
   }
 }
@@ -2792,6 +3194,20 @@ function autoRefreshEnabled_() {
 }
 
 function fail_(msg) { throw new Error(msg); }
+
+/**
+ * ตรวจสถานะใบสั่งผลิตล่าสุด (อ่านใต้ Lock) — ฟอร์มที่เปิดค้างไว้อาจยังแสดงข้อมูลก่อนที่ PDN จะถูกยกเลิก
+ * Cancelled = ห้ามงานที่เดินหน้าการผลิต (สร้างงาน แบ่งล็อต เริ่มงาน ส่งชิ้นงาน บันทึกผลผลิตเพิ่ม เลื่อนแผน)
+ * แต่ยังรับคืน / ผล QC / ปรับยอดลด / VOID / ยกเลิกงาน เพื่อสะสางของค้างได้ · On Hold / Delivered = เตือน
+ */
+function assertOrderOpen_(ctx, pdnId, what) {
+  var o = ctx.m.orders[str_(pdnId)];
+  if (!o) return null;
+  if (o.status === 'Cancelled') fail_('ใบสั่งผลิต ' + o.id + ' ถูกยกเลิกแล้ว — ' + what + 'ไม่ได้ (ข้อมูลบนฟอร์มอาจเก่า กรุณาปิดแล้วเปิดฟอร์มใหม่)');
+  if (o.status === 'On Hold') ctx.warnings.push('ใบสั่งผลิต ' + o.id + ' อยู่ในสถานะพักไว้ (On Hold)');
+  if (o.status === 'Delivered') ctx.warnings.push('ใบสั่งผลิต ' + o.id + ' ส่งลูกค้าแล้ว (Delivered)');
+  return o;
+}
 
 function req_(v, label) {
   if (v === undefined || v === null || String(v).trim() === '') fail_('กรุณากรอก' + label);
@@ -2843,7 +3259,7 @@ function genPdnId_(ctx, existing) {
 function addToUserList_(listName, value) {
   value = str_(value);
   if (!value) return;
-  deferWrite_(function () { addToUserListNow_(listName, value); });
+  queueListAdd_(listName, value);
 }
 
 function addToUserListNow_(listName, value) {
@@ -2999,6 +3415,7 @@ function sfgAddBatches(p) {
   return runAction_('ADD_BATCH', p, function (ctx) {
     var line = ctx.m.lines[str_(p.lineId)];
     if (!line) fail_('ไม่พบรายการสินค้า ' + p.lineId);
+    assertOrderOpen_(ctx, line.pdnId, 'แบ่งล็อตเพิ่ม');
     var sizes = parseSizes_(p.sizes);
     if (!sizes.length) fail_('กรุณาระบุจำนวนของล็อต เช่น 300, 200');
     var have = sum_(line.batches, function (b) { return b.qty; });
@@ -3055,6 +3472,7 @@ function sfgCreateJobs(p) {
     var m = ctx.m;
     var batch = m.batches[str_(p.batchId)];
     if (!batch) fail_('กรุณาเลือกล็อต (Batch)');
+    assertOrderOpen_(ctx, batch.pdnId, 'สร้างงานใหม่');
     var process = str_(p.process).toUpperCase();
     if (!PROCESS[process]) fail_('กรุณาเลือกขั้นตอน ตัด / เย็บ / QC');
     var asg = (p.assignments || []).filter(function (a) { return num_(a.qty) > 0 || str_(a.resId); });
@@ -3139,12 +3557,13 @@ function sfgReschedule(p) {
   return runAction_('RESCHEDULE', p, function (ctx) {
     var m = ctx.m, j = jobOrFail_(ctx, p.jobId), row = jobRowOrFail_(p.jobId);
     if (!j.active) fail_('งาน ' + j.id + ' ปิดแล้ว (' + j.status + ') เลื่อนแผนไม่ได้');
+    assertOrderOpen_(ctx, j.pdnId, 'เลื่อนแผนงาน');
     var reason = str_(req_(p.reason, 'เหตุผลการเลื่อนแผน'));
     var newResId = str_(p.newResId) || j.resId;
     var res = newResId ? m.res[newResId] : null;
     if (newResId && !res) fail_('ไม่พบทรัพยากร ' + newResId);
     if (newResId !== j.resId && j.process === 'SEW' && Math.max(0, j.sq.withSewer) > 0) {
-      fail_('เปลี่ยนช่าง/ผู้รับเย็บไม่ได้: ยังมีชิ้นงานอยู่กับ ' + resLabel_(m, j.resId) + ' ' + fmtQty_(j.sq.withSewer) + ' ชิ้น — บันทึกรับคืน (หรือปรับยอดส่งพร้อมเหตุผล) ก่อน แล้วสร้างงานใหม่ให้ผู้รับผิดชอบคนใหม่สำหรับส่วนที่เหลือ');
+      fail_('เปลี่ยนช่าง/ผู้รับเย็บไม่ได้: ยังมีชิ้นงานอยู่กับ ' + resLabel_(m, j.resId) + ' ' + fmtQty_(j.sq.withSewer) + ' ชิ้น — บันทึกรับคืนก่อน (ชิ้นที่คืนมาโดยยังไม่ได้เย็บ = ปรับยอดส่ง −) แล้วสร้างงานใหม่ให้ผู้รับผิดชอบคนใหม่สำหรับส่วนที่เหลือ');
     }
     var external = !!(res && res.external);
     if (external && j.process !== 'SEW') fail_('ผู้รับเย็บภายนอกใช้กับงานเย็บเท่านั้น');
@@ -3231,7 +3650,7 @@ function cancelBlockers_(m, j) {
   var out = [];
   if (j.process === 'SEW') {
     var q = j.sq;
-    if (Math.max(0, q.withSewer) > 0) out.push('ยังมีชิ้นงานอยู่กับช่าง/ผู้รับเย็บ ' + fmtQty_(q.withSewer) + ' ชิ้น — บันทึกรับคืน หรือปรับยอดส่ง (ADJUST) พร้อมเหตุผลก่อน');
+    if (Math.max(0, q.withSewer) > 0) out.push('ยังมีชิ้นงานอยู่กับช่าง/ผู้รับเย็บ ' + fmtQty_(q.withSewer) + ' ชิ้น — บันทึกรับคืนก่อน (ชิ้นที่คืนมาโดยยังไม่ได้เย็บ = ปรับยอดส่ง − พร้อมเหตุผล · ของที่ยังไม่คืน/หาย ให้แจ้งปัญหาแล้วตามคืน)');
     var atUs = Math.max(0, q.awaitingQC) + Math.max(0, q.awaitingRework);
     if (atUs > 0) out.push('มีชิ้นงานรอ QC/รอแก้ ' + fmtQty_(atUs) + ' ชิ้น — บันทึกผล QC/ส่งแก้/ของเสียก่อน');
   }
@@ -3340,6 +3759,12 @@ function assertConsistent_(m2, batchIds) {
     var b = m2.batches[bid];
     if (!b) return;
     if (b.cutGood < b.firstSent) fail_('ล็อต ' + bid + ': ส่งเย็บไปแล้ว ' + fmtQty_(b.firstSent) + ' ชิ้น มากกว่ายอดตัดที่จะเหลือ ' + fmtQty_(b.cutGood) + ' — ให้แก้รายการปลายทางก่อน');
+    // ยอดของแต่ละงานต้องไม่ติดลบ แม้ยอดรวมของล็อตยังไม่ติดลบ (เช่น งาน A −50 กับงาน B +50)
+    b.cutJobs.concat(b.qcJobs).forEach(function (j) {
+      if (j.out.good < 0) fail_(j.id + ': ยอดทำได้จะเหลือ ' + fmtQty_(j.out.good) + ' (ติดลบ) — ตรวจรายการปรับยอด/ยกเลิกของงานนี้ก่อน');
+      if (j.out.reject < 0) fail_(j.id + ': ยอดเสียจะเหลือ ' + fmtQty_(j.out.reject) + ' (ติดลบ)');
+      if (j.qcq && (j.qcq.pass < 0 || j.qcq.fail < 0)) fail_(j.id + ': ยอดผลตรวจ QC จะติดลบ');
+    });
     b.sewJobs.forEach(function (j) {
       checkSewQ_(j.sq, j.id);
       var succ = m2.successors[j.id] || [];
@@ -3429,6 +3854,7 @@ function assertReturnAfterSend_(sendDay, exp, conf, label) {
 function sfgStartJob(p) {
   return runAction_('START_JOB', p, function (ctx) {
     var j = jobOrFail_(ctx, p.jobId), row = jobRowOrFail_(p.jobId);
+    assertOrderOpen_(ctx, j.pdnId, 'เริ่มงาน');
     if (j.status === JS.COMPLETED || j.status === JS.CANCELLED) fail_('งาน ' + j.id + ' ปิดแล้ว (' + j.status + ')');
     if (j.status === JS.BLOCKED) fail_('งานนี้ติดปัญหาอยู่ — ใช้เมนู แจ้งปัญหา > ปลดสถานะติดปัญหา ก่อนเริ่มงาน');
     if (j.status === JS.IN_PROGRESS && row.actualStart) fail_('งานนี้เริ่มไปแล้วเมื่อ ' + fmtLM_(toLM_(row.actualStart)));
@@ -3447,7 +3873,12 @@ function sfgStartJob(p) {
         txRows.push(sewTxRow_(ctx, j.id, 'SEND', sendQty, when, { remark: 'ส่งชิ้นงานตอนเริ่มงาน', reason: str_(p.reason), over: overS }));
         assertConsistent_(simulateModel_(ctx, { sewtx: txRows }), [j.batchId]);
         msg += ' และบันทึกส่งชิ้นงาน ' + fmtQty_(sendQty);
-      } else if (j.availableInput <= 0 && j.sq.sent <= 0) ctx.warnings.push('ยังไม่มีชิ้นงานพร้อมจากขั้นก่อนหน้า');
+      } else if (j.sq.sent <= 0) {
+        // ช่างเริ่มเย็บไม่ได้ถ้ายังไม่มีชิ้นงานอยู่ในมือ — สถานะและเวลาเริ่มจริงต้องตรงกับความพร้อม
+        fail_(j.availableInput > 0
+          ? 'ยังไม่ได้ส่งชิ้นงานให้ช่าง — ระบุ “จำนวนชิ้นงานที่รับไปเย็บ” (พร้อมแล้ว ' + fmtQty_(j.availableInput) + ' ชิ้น) แล้วจึงเริ่มงานเย็บ'
+          : 'ยังไม่มีชิ้นงานพร้อมจากขั้นก่อนหน้า (พร้อม 0 · ยังไม่เคยส่ง) — เริ่มงานเย็บไม่ได้ ให้บันทึกผลงานตัด/ขั้นก่อนหน้าก่อน');
+      }
     }
     if (j.process === 'QC') {
       var pred = ctx.m.jobs[j.predId];
@@ -3514,6 +3945,7 @@ function sfgRecordOutput(p) {
       var over = newGood > j.plannedQty && (good > 0 || adj > 0);
       if (over && !p.confirmOver) return { needConfirm: true, message: 'ยอดทำได้รวม ' + fmtQty_(newGood) + ' จะเกินจำนวนตามแผน ' + fmtQty_(j.plannedQty) + ' — ถ้าผลิตเกินจริงให้ยืนยันพร้อมเหตุผล' };
       if (over && !str_(p.reason)) fail_('กรุณาระบุเหตุผลที่บันทึกเกินจำนวนตามแผน');
+      if (good > 0 || adj > 0) assertOrderOpen_(ctx, j.pdnId, 'บันทึกผลผลิตเพิ่ม');
       if (good > 0) outs.push({ type: 'OUTPUT', qty: good });
       if (rej > 0) outs.push({ type: 'REJECT', qty: rej });
       if (adj !== 0) outs.push({ type: 'ADJUST_OUTPUT', qty: adj });
@@ -3594,6 +4026,7 @@ function sfgRecordSewingTx(p) {
       if ((type === 'QC_PASS' || type === 'QC_FAIL' || type === 'REWORK_SEND' || type === 'SCRAP') && !j.isFinal) {
         fail_(j.id + ' เป็นขั้นตอนเย็บกลางทาง — QC และส่งแก้บันทึกที่งานเย็บขั้นสุดท้าย');
       }
+      if (type === 'SEND' || type === 'REWORK_SEND' || (type === 'ADJUST_SEND' && qty > 0)) assertOrderOpen_(ctx, j.pdnId, 'ส่งชิ้นงานเพิ่ม');
       if (cancelled && (type === 'SEND' || type === 'REWORK_SEND' || (type === 'ADJUST_SEND' && qty > 0))) {
         fail_('งานนี้ถูกยกเลิกแล้ว — ส่งชิ้นงานเพิ่มไม่ได้ (บันทึกได้เฉพาะรับคืน ผล QC และปรับยอดเพื่อสะสางของค้าง)');
       }
@@ -3638,7 +4071,7 @@ function sfgRecordSewingTx(p) {
       var bb = sewBuckets_(q);
       if (bb.pendingSew > 0 || bb.inRework > 0 || bb.awaitingRework > 0) {
         fail_('ยังปิดงานไม่ได้: ชิ้นงานยังอยู่กับช่าง/ผู้รับเย็บ ' + fmtQty_(Math.max(0, bb.pendingSew)) + ' · รอแก้/กำลังแก้ ' + fmtQty_(Math.max(0, bb.awaitingRework) + Math.max(0, bb.inRework)) +
-          ' — บันทึกรับคืน หรือปรับยอดส่ง (ADJUST) พร้อมเหตุผลก่อน');
+          ' — บันทึกรับคืนก่อน (ชิ้นที่คืนมาโดยยังไม่ได้เย็บ = ปรับยอดส่ง − พร้อมเหตุผล · ของที่ยังไม่คืน/หาย ห้ามปรับยอดเพื่อปิดงาน)');
       }
       shortClose = q.received < j.plannedQty;
       if (shortClose && !str_(p.reason)) fail_('ปิดงานก่อนรับคืนครบตามแผน (' + fmtQty_(q.received) + '/' + fmtQty_(j.plannedQty) + ') ต้องระบุเหตุผล');
@@ -3735,8 +4168,9 @@ function sfgSetReturnPlan(p) {
       return { planId: nextId_('RP-', 4, existing), sewingJobId: j.id, installmentNo: i + 1, plannedReturnDate: pDate_(x.date), plannedQty: num_(x.qty),
         dateStatus: x.confirmed ? 'CONFIRMED' : 'ESTIMATE', note: str_(x.note), updatedBy: ctx.user, updatedAt: ctx.now, isDemo: false };
     });
-    if (old.length) deleteRows_('retplan', old);
+    // เขียนแผนใหม่ก่อนแล้วจึงลบแผนเดิม (อ้างด้วยรหัสงวด) — ถ้าล้มกลางทาง แผนเดิมยังอยู่ และคำขอจะถูกทำต่อให้ครบ
     if (rows.length) appendRows_('retplan', rows);
+    if (old.length) deleteRows_('retplan', old);
     var newTxt = rows.map(function (r) { return fmtDM_(dayOrNull_(r.plannedReturnDate)) + '×' + r.plannedQty + (r.dateStatus === 'CONFIRMED' ? '✓' : ''); }).join(', ');
     if (oldTxt !== newTxt) logChange_('RETURN_PLAN', 'Job', j.id, 'Return Plan', oldTxt, newTxt, str_(p.reason));
     if (j.external && (ch.confirmedReturnDate || ch.expectedReturnDate)) ch.plannedEnd = ch.confirmedReturnDate || ch.expectedReturnDate;
@@ -3863,8 +4297,18 @@ function sfgSaveSettings(p) {
       });
       var newTxt = newRows.map(function (r) { return r.weekday + ':' + r.workStart + '-' + r.workEnd + '/' + r.breakStart + '-' + r.breakEnd; }).join(' ');
       if (newTxt !== oldTxt) {
-        if (old.length) deleteRows_('calendars', old);
-        appendRows_('calendars', newRows);
+        // แก้วันเดิม / เพิ่มวันใหม่ / ลบวันที่เลิกใช้ — ไม่ลบปฏิทินทั้งชุดก่อน (ปฏิทินไม่ว่างแม้ล้มกลางทาง)
+        var byDay = {};
+        old.forEach(function (r) { byDay[str_(r.weekday)] = r; });
+        var keep = {};
+        newRows.forEach(function (nr) {
+          var cur = byDay[str_(nr.weekday)];
+          keep[str_(nr.weekday)] = true;
+          if (cur) updateRow_('calendars', cur, { calendarName: nr.calendarName, workStart: nr.workStart, workEnd: nr.workEnd, breakStart: nr.breakStart, breakEnd: nr.breakEnd, break2Start: '', break2End: '', note: nr.note });
+          else appendRows_('calendars', [nr]);
+        });
+        var drop = old.filter(function (r) { return !keep[str_(r.weekday)]; });
+        if (drop.length) deleteRows_('calendars', drop);
         logChange_('SAVE_SETTINGS', 'Calendar', calId, 'Working Time', oldTxt, newTxt, str_(p.reason));
         n++;
       }
@@ -4003,6 +4447,11 @@ function sfgSuggestEnd(p) {
     source = 'เวลามาตรฐาน ' + std.id + ' (เตรียม ' + std.setupMinutes + ' นาที + ' + std.minutesPerPiece + ' นาที/ชิ้น)' + (std.isEstimate ? ' — ค่าประมาณ' : '');
   }
   var endLM = addWorkingMinutes_(m, str_(p.resId), startLM, minutes);
+  if (endLM === null) {
+    var rn = m.res[str_(p.resId)] ? m.res[str_(p.resId)].name : str_(p.resId);
+    return { ok: false, minutes: minutes, message: 'ไม่พบเวลาทำงานพอ ' + minutes + ' นาที ภายใน ' + WORK_SEARCH_DAYS + ' วันนับจากเวลาเริ่ม — ' + rn +
+      ' ลา/ไม่พร้อม หรือไม่มีวันทำงานในช่วงนี้ เลือกช่างอื่น หรือตรวจวันลา/ปฏิทิน (ระบบไม่เสนอเวลาจบ)' };
+  }
   return { ok: true, minutes: minutes, end: toInputDT_(fromLM_(endLM)), isEstimate: isEstimate, source: source };
 }
 
@@ -4275,20 +4724,33 @@ function renderView_(name, m) {
   setLastRefresh_(name);
 }
 
-/** รีเฟรชทุกหน้าจอ (คำนวณ Model ครั้งเดียว) */
+/**
+ * รีเฟรชทุกหน้าจอ (คำนวณ Model ครั้งเดียว) — ภายใต้ Document Lock เพราะเขียน DB_Jobs (ยอดที่คำนวณ), SYS_Options และหน้าจอ 01–06
+ * ซึ่งใช้ร่วมกับคำสั่งบันทึกของผู้ใช้คนอื่น · ทำคำขอที่บันทึกค้างให้ครบก่อนวาดหน้าจอ
+ */
 function refreshAll_() {
-  clearTableCache_();
-  var m = buildModel_(loadData_());
-  updateOptions_(m);
-  syncJobQtyCacheFromModel_(m);
-  VIEW_SHEETS.forEach(function (name) { renderView_(name, m); });
-  return lastRefreshText_();
+  return withLock_(function () {
+    var note = '';
+    try {
+      var rec = recoverPendingRequests_();
+      if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
+    } catch (e) { note = ' · ⚠ ' + e.message; }
+    clearTableCache_();
+    var m = buildModel_(loadData_());
+    updateOptions_(m);
+    syncJobQtyCacheFromModel_(m);
+    VIEW_SHEETS.forEach(function (name) { renderView_(name, m); });
+    return lastRefreshText_() + note;
+  });
 }
 
+/** วาดหน้าจอเดียวใหม่ (เปลี่ยนตัวกรอง) — รอ Lock สั้น ๆ เพราะเรียกจาก onEdit (Simple Trigger จำกัดเวลา 30 วินาที) */
 function refreshView_(name) {
-  clearTableCache_();
-  var m = buildModel_(loadData_());
-  renderView_(name, m);
+  return withLockWait_(8000, function () {
+    clearTableCache_();
+    var m = buildModel_(loadData_());
+    renderView_(name, m);
+  });
 }
 
 /** เขียนยอด Completed/Rejected Qty ที่คำนวณจาก Log กลับลง DB_Jobs (เป็นค่าที่ระบบดูแล) */
@@ -4522,7 +4984,10 @@ function drawDayGrid_(cv, m, top, day, slot, cols, focus) {
       var conflict = null;
       for (var x = 0; x < list.length && !conflict; x++) for (var y = x + 1; y < list.length; y++) {
         var cp = cpairs[pairKey(list[x].id, list[y].id)];
-        if (cp && cp.s !== null && overlaps_(cp.s, cp.e, a, b)) { conflict = [list[x], list[y]]; break; }
+        if (!cp || cp.s === null) continue;
+        // เตือนซ้อนเฉพาะช่วงที่สองงานทับกัน “ในเวลาทำงานจริง” ของช่องนี้ — ช่วงพัก/วันหยุดที่อยู่กลางคู่ซ้อนยังแสดงเป็นพัก
+        var lo = Math.max(a, list[x].os, list[y].os, cp.s), hi = Math.min(b, list[x].oe, list[y].oe, cp.e);
+        if (hi > lo && ivOverlap_(lo, hi, prof.windows) > 0) { conflict = [list[x], list[y]]; break; }
       }
       if (conflict) { slots.push({ type: 'conflict', jobs: conflict }); continue; }
       var shown = list.filter(function (j) { return slotWork || (!workToday[j.id] && hasFlag_(j, 'OFF_CAL')); });

@@ -75,7 +75,14 @@ function logSheetEdit_(e, sh) {
   var single = r.getNumRows() === 1 && r.getNumColumns() === 1;
   var field = single ? String(header[r.getColumn() - 1]) : r.getA1Notation();
   logChange_('SHEET_EDIT', sh.getName(), entityId, field, single ? e.oldValue : '(หลายช่อง)', single ? e.value : '(หลายช่อง)', 'แก้ไขตรงในแท็บฐานข้อมูล', 'SHEET_EDIT');
-  flushLog_();
+  try {
+    withLockWait_(8000, function () { flushLog_(); });
+  } catch (busy) {
+    // รอ Lock ไม่ได้ (มีคนกำลังบันทึก) — ต่อท้ายด้วย appendRow ซึ่ง Google เขียนต่อท้ายแบบ atomic เพื่อไม่ให้ประวัติหาย
+    var tb = openTable_('changelog');
+    __logBuffer.forEach(function (row) { row.logId = 'LOG-E' + Date.now().toString(36) + shortUid_().slice(0, 4); tb.sh.appendRow(toRowArray_(tb, row)); });
+    __logBuffer = [];
+  }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
   }
@@ -155,9 +162,7 @@ function removeAutoRefresh(silent) {
 function scheduledRefresh() {
   var h = Math.floor(minOfDay_(nowLM_()) / 60);
   if (h < 6 || h > 21) return;
-  var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(10000)) return;
-  try { refreshAll_(); } finally { lock.releaseLock(); }
+  try { withLockWait_(10000, function () { refreshAll_(); }); } catch (e) { /* มีคนกำลังบันทึก → ข้ามรอบนี้ */ }
 }
 
 /* ---------------- ตรวจความถูกต้องของข้อมูล ---------------- */
@@ -166,6 +171,10 @@ function scheduledRefresh() {
 function integrityReport_() {
   clearTableCache_();
   var data = loadData_(), m = buildModel_(data), issues = [];
+  pendingRequests_().forEach(function (q) {
+    issues.push('คำขอที่บันทึกค้าง ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ' · เริ่ม ' + q.startedAt + ') — ' +
+      (q.lastError || 'ยังเขียนไม่ครบ') + ' → บันทึกรายการใดก็ได้หรือรีเฟรช ระบบจะทำต่อให้ครบ (ถ้าซ้ำหลายครั้งให้ตรวจแท็บ SYS_Requests)');
+  });
   var check = function (t, key, label) {
     var seen = {};
     data[t].forEach(function (r) { var id = str_(r[key]); if (!id) issues.push(label + ': แถว ' + r._row + ' ไม่มีรหัส'); else if (seen[id]) issues.push(label + ': รหัสซ้ำ ' + id + ' (แถว ' + seen[id] + ' และ ' + r._row + ')'); else seen[id] = r._row; });

@@ -6,7 +6,8 @@
  */
 
 var OWNER_TH = { USER: 'ผู้ใช้กรอก (ผ่านฟอร์ม/แท็บตั้งค่า)', SYS: 'ระบบบันทึกให้', CALC: 'ระบบคำนวณจาก Log (ห้ามแก้เอง)' };
-var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@' };
+var VIEW_PROT_DESC = 'หน้าจอนี้ระบบสร้างให้ — แก้ได้เฉพาะช่องตัวกรองสีฟ้า (แถว 3)';
+var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@', json: '@' };
 
 var DEFAULT_STANDARDS = [
   ['STD-001', 'Napkin', '*', 'CUT', 15, 0.3, 'ผืน'],
@@ -108,7 +109,8 @@ function ensureTable_(t) {
       sh.getRange(2, i + 1, rowsN, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
     }
   });
-  if (sh.getName().indexOf('DB_') === 0 || sh.getName().indexOf('LOG_') === 0) {
+  if (sh.getName().indexOf('DB_') === 0 || sh.getName().indexOf('LOG_') === 0 || sh.getName().indexOf('SYS_') === 0) {
+    // สร้างการป้องกันแบบเตือนเฉพาะเมื่อยังไม่มี — มีอยู่แล้ว (เจ้าของตั้งเอง) = ไม่แตะ
     if (!sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length) {
       sh.protect().setDescription('ฐานข้อมูลของระบบ — แนะนำให้แก้ผ่านเมนู SFG Production เท่านั้น').setWarningOnly(true);
     }
@@ -233,9 +235,15 @@ function ensureViewSheet_(name) {
     }
   });
   var prots = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET);
-  var prot = prots.length ? prots[0] : sh.protect();
-  prot.setDescription('หน้าจอนี้ระบบสร้างให้ — แก้ได้เฉพาะช่องตัวกรองสีฟ้า (แถว 3)').setWarningOnly(true);
-  if (ctrls.length) prot.setUnprotectedRanges(ctrls.map(function (c) { return sh.getRange(c.cell); }));
+  if (!prots.length) {
+    var prot = sh.protect().setDescription(VIEW_PROT_DESC).setWarningOnly(true);
+    if (ctrls.length) prot.setUnprotectedRanges(ctrls.map(function (c) { return sh.getRange(c.cell); }));
+  } else {
+    // มีการป้องกันอยู่แล้ว → คงตามที่เจ้าของตั้ง (ไม่ลดระดับเป็นแค่เตือน ไม่เปลี่ยนคำอธิบาย/ผู้แก้ไข)
+    // อัปเดตช่องตัวกรองให้เฉพาะการป้องกันแบบเตือนที่ระบบสร้างเอง
+    var own = prots.filter(function (pr) { return pr.isWarningOnly() && pr.getDescription() === VIEW_PROT_DESC; })[0];
+    if (own && ctrls.length) own.setUnprotectedRanges(ctrls.map(function (c) { return sh.getRange(c.cell); }));
+  }
   return created ? 'สร้างหน้าจอ ' + name : '';
 }
 
@@ -262,7 +270,7 @@ function arrangeSheets_(first) {
 /** เมนู: แสดง/ซ่อนแท็บฐานข้อมูล */
 function toggleDbSheets() {
   var ss = ss_();
-  var dbs = ss.getSheets().filter(function (s) { var n = s.getName(); return n.indexOf('DB_') === 0 || n.indexOf('LOG_') === 0; });
+  var dbs = ss.getSheets().filter(function (s) { var n = s.getName(); return n.indexOf('DB_') === 0 || n.indexOf('LOG_') === 0 || n === SH.REQ; });
   var anyHidden = dbs.some(function (s) { return s.isSheetHidden(); });
   dbs.forEach(function (s) { if (anyHidden) s.showSheet(); else s.hideSheet(); });
   ss.toast(anyHidden ? 'แสดงแท็บฐานข้อมูลแล้ว (แนะนำให้แก้ข้อมูลผ่านเมนูเท่านั้น)' : 'ซ่อนแท็บฐานข้อมูลแล้ว', APP_NAME, 5);

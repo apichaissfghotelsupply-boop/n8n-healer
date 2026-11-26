@@ -265,20 +265,33 @@ function renderView_(name, m) {
   setLastRefresh_(name);
 }
 
-/** รีเฟรชทุกหน้าจอ (คำนวณ Model ครั้งเดียว) */
+/**
+ * รีเฟรชทุกหน้าจอ (คำนวณ Model ครั้งเดียว) — ภายใต้ Document Lock เพราะเขียน DB_Jobs (ยอดที่คำนวณ), SYS_Options และหน้าจอ 01–06
+ * ซึ่งใช้ร่วมกับคำสั่งบันทึกของผู้ใช้คนอื่น · ทำคำขอที่บันทึกค้างให้ครบก่อนวาดหน้าจอ
+ */
 function refreshAll_() {
-  clearTableCache_();
-  var m = buildModel_(loadData_());
-  updateOptions_(m);
-  syncJobQtyCacheFromModel_(m);
-  VIEW_SHEETS.forEach(function (name) { renderView_(name, m); });
-  return lastRefreshText_();
+  return withLock_(function () {
+    var note = '';
+    try {
+      var rec = recoverPendingRequests_();
+      if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
+    } catch (e) { note = ' · ⚠ ' + e.message; }
+    clearTableCache_();
+    var m = buildModel_(loadData_());
+    updateOptions_(m);
+    syncJobQtyCacheFromModel_(m);
+    VIEW_SHEETS.forEach(function (name) { renderView_(name, m); });
+    return lastRefreshText_() + note;
+  });
 }
 
+/** วาดหน้าจอเดียวใหม่ (เปลี่ยนตัวกรอง) — รอ Lock สั้น ๆ เพราะเรียกจาก onEdit (Simple Trigger จำกัดเวลา 30 วินาที) */
 function refreshView_(name) {
-  clearTableCache_();
-  var m = buildModel_(loadData_());
-  renderView_(name, m);
+  return withLockWait_(8000, function () {
+    clearTableCache_();
+    var m = buildModel_(loadData_());
+    renderView_(name, m);
+  });
 }
 
 /** เขียนยอด Completed/Rejected Qty ที่คำนวณจาก Log กลับลง DB_Jobs (เป็นค่าที่ระบบดูแล) */
