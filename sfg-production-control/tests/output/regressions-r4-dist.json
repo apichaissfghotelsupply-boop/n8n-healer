@@ -1,7 +1,7 @@
 {
   "label": "dist",
   "src": "/home/user/n8n-healer/sfg-production-control/dist",
-  "runAt": "2026-11-27T06:40:10.918Z",
+  "runAt": "2026-11-27T07:19:41.536Z",
   "summary": {
     "PASS": 7,
     "FAIL": 0
@@ -41,19 +41,19 @@
       "checks": [
         {
           "ok": true,
-          "msg": "soRef null = soRef ว่าง (ได้ \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
+          "msg": "soRef null = soRef ว่าง (ได้ \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
         },
         {
           "ok": true,
-          "msg": "soRef ช่องว่างล้วน = soRef ว่าง (ได้ \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
+          "msg": "soRef ช่องว่างล้วน = soRef ว่าง (ได้ \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
         },
         {
           "ok": true,
-          "msg": "ตัวเลขข้อความ + trim + สลับลำดับ = เท่ากัน (ได้ \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
+          "msg": "ตัวเลขข้อความ + trim + สลับลำดับ = เท่ากัน (ได้ \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
         },
         {
           "ok": true,
-          "msg": "ไม่นับ requestId / cardJobId (ได้ \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v2:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
+          "msg": "ไม่นับ requestId / cardJobId (ได้ \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\" คาดหวัง \"v3:183e06804a7aa46c824a47998ed6cea173db1b4f393ed0180eb7c4e52103780b\")"
         },
         {
           "ok": true,
@@ -65,7 +65,7 @@
         },
         {
           "ok": true,
-          "msg": "รูปแบบ v2:<sha256>"
+          "msg": "รูปแบบ v3:<sha256> (รุ่นปัจจุบัน ไม่ใช่ v1)"
         }
       ],
       "status": "PASS",
@@ -107,7 +107,7 @@
         },
         {
           "ok": true,
-          "msg": "ใช้รหัสคงที่ LOG-M…: LOG-MMWYM3ISPC40D6A"
+          "msg": "ใช้รหัสคงที่ LOG-M…: LOG-MMWYNIBV96C3E42"
         },
         {
           "ok": true,
@@ -128,7 +128,7 @@
         },
         {
           "ok": true,
-          "msg": "มีแถวเดียว รหัส LOG-M: [\"LOG-MMWYM3IUF5B29BE\"]"
+          "msg": "มีแถวเดียว รหัส LOG-M: [\"LOG-MMWYNIBYL2276E7\"]"
         },
         {
           "ok": true,
@@ -149,7 +149,7 @@
         },
         {
           "ok": true,
-          "msg": "เขียนทันทีใต้ Lock 1 แถว รหัส LOG-M: [\"LOG-MMWYM3IW3AA1558\"]"
+          "msg": "เขียนทันทีใต้ Lock 1 แถว รหัส LOG-M: [\"LOG-MMWYNIC1H1E6B58\"]"
         },
         {
           "ok": true,

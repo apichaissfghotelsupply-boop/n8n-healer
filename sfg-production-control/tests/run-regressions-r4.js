@@ -1,7 +1,7 @@
 /**
  * run-regressions-r4.js — ชุดเพิ่มของ Claude รอบ 4 (v1.2.2) ประกอบชุดตรวจจริงของผู้ตรวจ
  * (sfg-production-v1.2.1-review-20261127: checks/request, checks/audit) — ไม่ใช้แทนชุดของผู้ตรวจ
- *   F  ลายนิ้วมือ v2: “ไม่ส่งฟิลด์” ≠ “ส่งค่าว่าง” · ค่าที่เท่ากันจริงยังเท่ากัน · ลายนิ้วมือ v1 เก่า = legacy
+ *   F  ลายนิ้วมือ (v2 ขึ้นไป): “ไม่ส่งฟิลด์” ≠ “ส่งค่าว่าง” · ค่าที่เท่ากันจริงยังเท่ากัน · ลายนิ้วมือ v1 เก่า = legacy
  *   A  ประวัติการแก้ไขตรง: รหัสคงที่ LOG-M… ผ่านทุกทางที่เขียน · กันซ้ำด้วยรหัส แม้อ่านคิวกลับไม่ได้
  * รัน:  node tests/run-regressions-r4.js [label]      (SFG_SRC=/path/to/src เพื่อรันกับโค้ดชุดอื่น)
  */
@@ -76,7 +76,7 @@ test('R4-F2', 'P2', 'ค่าที่เท่ากันจริงยั�
   eq(fp(Object.assign({}, base, { cardJobId: 'J', requestId: 'R' })), fp(base), 'ไม่นับ requestId / cardJobId');
   ok(fp(Object.assign({}, base, { soRef: undefined })) !== fp(base), 'ไม่ส่ง soRef ≠ soRef ว่าง');
   ok(fp(Object.assign({}, base, { flag: false })) !== fp(base), 'false ≠ ไม่ส่งฟิลด์');
-  ok(/^v2:[0-9a-f]{64}$/.test(fp(base)), 'รูปแบบ v2:<sha256>');
+  ok(new RegExp('^' + C.FP_VERSION + ':[0-9a-f]{64}$').test(fp(base)) && C.FP_VERSION !== 'v1', 'รูปแบบ ' + C.FP_VERSION + ':<sha256> (รุ่นปัจจุบัน ไม่ใช่ v1)');
 });
 
 test('R4-F3', 'P2', 'ลายนิ้วมือ v1 ใน Journal/cache (จาก v1.2.1) แล้วส่งรหัสเดิมซ้ำ → legacy conflict ไม่ตอบสำเร็จ ไม่บันทึกซ้ำ', () => {

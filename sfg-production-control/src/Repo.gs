@@ -77,7 +77,7 @@ function appendWithTable_(tb, objs) {
   var sh = tb.sh;
   var start = Math.max(sh.getLastRow(), 1) + 1;
   var need = start + objs.length - 1;
-  if (need > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows() + 50);
+  if (need > sh.getMaxRows()) growRows_(tb, need - sh.getMaxRows() + 50);
   var data = objs.map(function (o) { return toRowArray_(tb, o); });
   sh.getRange(start, 1, data.length, tb.width).setValues(data);
   return { start: start, data: data };
@@ -121,11 +121,18 @@ function queueListAdd_(listName, value) {
   else addToUserListNow_(listName, value);
 }
 
+/** เพิ่มแถวว่างท้ายตาราง พร้อมใส่รูปแบบคอลัมน์ให้แถวใหม่ (v1.2.3 — แถวที่ insert อาจไม่รับรูปแบบข้อความ '@' ของคอลัมน์) */
+function growRows_(tb, n) {
+  var sh = tb.sh, from = sh.getMaxRows() + 1;
+  sh.insertRowsAfter(sh.getMaxRows(), n);
+  if (tb.t) applyColumnFormats_(tb.t, sh, tb.header, from, n);
+}
+
 function appendData_(tb, data) {
   var sh = tb.sh;
   var start = Math.max(sh.getLastRow(), 1) + 1;
   var need = start + data.length - 1;
-  if (need > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows() + 50);
+  if (need > sh.getMaxRows()) growRows_(tb, need - sh.getMaxRows() + 50);
   sh.getRange(start, 1, data.length, tb.width).setValues(data);
   return start;
 }

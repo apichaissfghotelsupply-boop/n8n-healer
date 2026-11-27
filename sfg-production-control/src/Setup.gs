@@ -7,7 +7,41 @@
 
 var OWNER_TH = { USER: 'ผู้ใช้กรอก (ผ่านฟอร์ม/แท็บตั้งค่า)', SYS: 'ระบบบันทึกให้', CALC: 'ระบบคำนวณจาก Log (ห้ามแก้เอง)' };
 var VIEW_PROT_DESC = 'หน้าจอนี้ระบบสร้างให้ — แก้ได้เฉพาะช่องตัวกรองสีฟ้า (แถว 3)';
-var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@', json: '@' };
+// v1.2.3: คอลัมน์ชนิดข้อความ (text) เป็นรูปแบบข้อความล้วน '@' ด้วย — Google Sheets จะไม่แปลง "001234" เป็น 1234 หรือ "TRUE"/"2026-12-01" เป็นค่าอื่น
+var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@', json: '@', text: '@' };
+var COLUMN_FORMAT_VERSION = 1; // เพิ่มเมื่อกติการูปแบบคอลัมน์เปลี่ยน → ไฟล์ที่ติดตั้งก่อนหน้าจะถูกปรับรูปแบบให้เองครั้งเดียว (ensureColumnFormats_)
+
+/** รูปแบบตัวเลขของคอลัมน์ตามชนิดข้อมูล (ใช้ทั้งตอน Setup และกับแถวที่ระบบเพิ่มใหม่) */
+function columnFormat_(t, f) {
+  if (t === 'settings' && f[0] === 'Value') return '@';
+  return FORMAT_BY_TYPE[f[1]] || null;
+}
+/** ใส่รูปแบบคอลัมน์ให้ช่วงแถว fromRow..fromRow+n-1 ของตาราง t (เฉพาะคอลัมน์ที่ชนิดกำหนดรูปแบบไว้) */
+function applyColumnFormats_(t, sh, header, fromRow, n) {
+  if (!SCHEMA[t] || n <= 0) return;
+  header.forEach(function (h, i) {
+    var f = h ? fieldDef_(t, h) : null;
+    var fmt = f ? columnFormat_(t, f) : null;
+    if (fmt) sh.getRange(fromRow, i + 1, n, 1).setNumberFormat(fmt);
+  });
+}
+/**
+ * ไฟล์ที่ติดตั้งก่อน v1.2.3 และยังไม่ได้รัน ติดตั้ง/ซ่อมโครงสร้าง หลังอัปเกรด: ปรับรูปแบบคอลัมน์ของทุกตารางครั้งเดียว
+ * ก่อนคำสั่งแรกเขียนข้อมูล (เรียกภายใต้ Lock) — เปลี่ยนเฉพาะรูปแบบการแสดง/การตีความค่าใหม่ ไม่แก้ค่าที่มีอยู่
+ */
+function ensureColumnFormats_() {
+  var props = PropertiesService.getDocumentProperties();
+  if (num_(props.getProperty('COLUMN_FORMAT_VERSION')) >= COLUMN_FORMAT_VERSION) return false;
+  for (var t in SCHEMA) {
+    var sh = ss_().getSheetByName(SCHEMA[t].sheet);
+    if (!sh) continue;
+    var width = Math.max(sh.getLastColumn(), 1);
+    var header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+    applyColumnFormats_(t, sh, header, 2, Math.max(1, sh.getMaxRows() - 1));
+  }
+  props.setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION));
+  return true;
+}
 
 var DEFAULT_STANDARDS = [
   ['STD-001', 'Napkin', '*', 'CUT', 15, 0.3, 'ผืน'],
@@ -41,6 +75,7 @@ function setupStructure_() {
   }
   __tzOffsetMin = null;
   for (var t in SCHEMA) out.push(ensureTable_(t));
+  props.setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION)); // ensureTable_ ใส่รูปแบบคอลัมน์ครบแล้ว
   out.push(ensureLists_());
   clearTableCache_();
   out.push(ensureSettingsDefaults_());
@@ -102,8 +137,7 @@ function ensureTable_(t) {
   header.forEach(function (h, i) {
     var f = fieldDef_(t, h);
     if (!f) return;
-    var fmt = FORMAT_BY_TYPE[f[1]];
-    if (t === 'settings' && f[0] === 'Value') fmt = '@';
+    var fmt = columnFormat_(t, f);
     if (fmt) sh.getRange(2, i + 1, rowsN, 1).setNumberFormat(fmt);
     if (f[1] === 'bool' && sh.getName().indexOf('CFG_') === 0) {
       sh.getRange(2, i + 1, rowsN, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());

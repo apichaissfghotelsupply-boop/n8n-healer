@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.2
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.3
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -240,7 +240,7 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.2';
+var APP_VERSION = '1.2.3';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
@@ -545,7 +545,7 @@ var SCHEMA = {
       ['Last Error', 'id', 'ข้อผิดพลาดล่าสุดระหว่างเขียน', 'SYS'],
       ['Result', 'json', 'ผลลัพธ์ที่ตอบกลับฟอร์ม (ใช้ตอบคำขอซ้ำ)', 'SYS'],
       ['Payload', 'json', 'ข้อมูลที่จะเขียนทั้งหมดของคำขอ (ลบเมื่อทำครบ)', 'SYS'],
-      ['Fingerprint', 'id', 'ลายนิ้วมือข้อมูลคำขอ (SHA-256 ของคำสั่ง + ข้อมูลธุรกิจที่ normalize แล้ว) — Request ID เดิมต้องมีข้อมูลตรงกันจึงตอบผลเดิม ไม่ตรง = ปฏิเสธ (v1.2.1) · รูปแบบ v2: แยก “ไม่ส่งฟิลด์” กับ “ส่งค่าว่าง” (v1.2.2) · ค่า v1: = รุ่นก่อน ถือเป็นหลักฐานรุ่นเก่า', 'SYS']
+      ['Fingerprint', 'id', 'ลายนิ้วมือข้อมูลคำขอ (SHA-256 ของคำสั่ง + ข้อมูลธุรกิจที่ normalize แล้ว) — Request ID เดิมต้องมีข้อมูลตรงกันจึงตอบผลเดิม ไม่ตรง = ปฏิเสธ (v1.2.1) · รูปแบบ v2: แยก “ไม่ส่งฟิลด์” กับ “ส่งค่าว่าง” (v1.2.2) · v3: ข้อความตัวเลขรูปแบบไม่มาตรฐาน (เช่น 12345.10) คงเป็นข้อความ (v1.2.3) · รุ่นก่อนหน้า = หลักฐานรุ่นเก่า', 'SYS']
     ]
   }
 };
@@ -2334,7 +2334,7 @@ function appendWithTable_(tb, objs) {
   var sh = tb.sh;
   var start = Math.max(sh.getLastRow(), 1) + 1;
   var need = start + objs.length - 1;
-  if (need > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows() + 50);
+  if (need > sh.getMaxRows()) growRows_(tb, need - sh.getMaxRows() + 50);
   var data = objs.map(function (o) { return toRowArray_(tb, o); });
   sh.getRange(start, 1, data.length, tb.width).setValues(data);
   return { start: start, data: data };
@@ -2378,11 +2378,18 @@ function queueListAdd_(listName, value) {
   else addToUserListNow_(listName, value);
 }
 
+/** เพิ่มแถวว่างท้ายตาราง พร้อมใส่รูปแบบคอลัมน์ให้แถวใหม่ (v1.2.3 — แถวที่ insert อาจไม่รับรูปแบบข้อความ '@' ของคอลัมน์) */
+function growRows_(tb, n) {
+  var sh = tb.sh, from = sh.getMaxRows() + 1;
+  sh.insertRowsAfter(sh.getMaxRows(), n);
+  if (tb.t) applyColumnFormats_(tb.t, sh, tb.header, from, n);
+}
+
 function appendData_(tb, data) {
   var sh = tb.sh;
   var start = Math.max(sh.getLastRow(), 1) + 1;
   var need = start + data.length - 1;
-  if (need > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows() + 50);
+  if (need > sh.getMaxRows()) growRows_(tb, need - sh.getMaxRows() + 50);
   sh.getRange(start, 1, data.length, tb.width).setValues(data);
   return start;
 }
@@ -2579,15 +2586,17 @@ function jDec_(v) {
 function shortUid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
 function shortErr_(e) { var s = (e && e.message) ? e.message : String(e); return s.length > 300 ? s.slice(0, 300) + '…' : s; }
 
-/* ---------------- ลายนิ้วมือของคำขอ (v1.2.1 · รูปแบบ v2 ตั้งแต่ v1.2.2) ----------------
+/* ---------------- ลายนิ้วมือของคำขอ (v1.2.1 · รูปแบบ v3 ตั้งแต่ v1.2.3) ----------------
  * Request ID เดิมจะได้ผลเดิมก็ต่อเมื่อ “คำสั่ง + ข้อมูลธุรกิจ” ตรงกันจริง (เช่น ประเภท งาน จำนวน ลูกค้า วันที่ รายการสินค้า)
  * ไม่นับ metadata ของฟอร์ม (requestId, cardJobId) · ไม่สนลำดับชื่อฟิลด์ (ลำดับรายการใน array ยังมีผล เช่น ลำดับรายการสินค้า)
- * normalize เฉพาะสิ่งที่เท่ากันจริง: ตัดช่องว่างหัวท้าย · ข้อความที่เป็นตัวเลขล้วน (ไม่มีศูนย์นำหน้า) = ตัวเลข · null = ค่าว่าง ''
+ * normalize เฉพาะสิ่งที่เท่ากันจริง: ตัดช่องว่างหัวท้าย · null = ค่าว่าง '' · ข้อความตัวเลขที่เป็น “รูปแบบมาตรฐาน” ของตัวเลขนั้น = ตัวเลข
+ *   (เช่น "100" = 100, "12.5" = 12.5) — v3 (v1.2.3): ข้อความตัวเลขรูปแบบอื่นคงเป็นข้อความ เพราะอาจเป็นเลขเอกสาร เช่น PDN "12345.10"
+ *   ≠ "12345.1", "1.0" ≠ "1" (v2 แปลงทั้งคู่เป็น 12345.1 จนคำขอของคนละใบได้ลายนิ้วมือเดียวกัน)
  * v2 (v1.2.2): “ไม่ส่งฟิลด์” ต่างจาก “ส่งค่าว่าง/false” — หลายคำสั่งแยกความหมายนี้ (เช่น แก้ใบสั่งผลิต: ไม่ส่ง soRef = คงเดิม,
- *   soRef '' = ล้างค่า) จึงเก็บการมีฟิลด์ไว้ในลายนิ้วมือ · v1 (v1.2.1) ทิ้งค่าว่าง/false จนแยกเจตนาไม่ได้ → ถือเป็นหลักฐานรุ่นเก่า
+ *   soRef '' = ล้างค่า) จึงเก็บการมีฟิลด์ไว้ในลายนิ้วมือ · v1 (v1.2.1) / v2 (v1.2.2) → ถือเป็นหลักฐานรุ่นเก่า
  *   (ยืนยันไม่ได้ว่าเป็นข้อมูลชุดเดียวกัน → ไม่บันทึก ไม่ตอบสำเร็จ) ดู requestMatch_
  */
-var FP_VERSION = 'v2';
+var FP_VERSION = 'v3';
 var FP_IGNORE_KEYS = { requestId: true, cardJobId: true };
 function canonical_(v) {
   if (v === undefined) return undefined;          // ไม่ส่งฟิลด์ → ไม่มีในลายนิ้วมือ
@@ -2603,7 +2612,11 @@ function canonical_(v) {
     }
     return o;
   }
-  if (typeof v === 'string') { var s = v.trim(); return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(s) ? Number(s) : s; }
+  if (typeof v === 'string') {
+    var s = v.trim();
+    if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(s)) { var n = Number(s); if (String(n) === s) return n; } // เฉพาะรูปแบบมาตรฐาน ("12345.10" คงเป็นข้อความ)
+    return s;
+  }
   if (typeof v === 'number') return isFinite(v) ? v : String(v);
   if (typeof v === 'boolean') return v;           // false ≠ ไม่ส่งฟิลด์
   return String(v);
@@ -2730,10 +2743,10 @@ function lookupRequest_(rid, J) {
   for (var m = 0; m < out.length; m++) if (str_(out[m].requestId) === rid) return { status: 'DONE', legacy: true, from: 'legacy-transaction' };
   return null;
 }
-/** 'same' = คำสั่งและข้อมูลตรงกัน · 'conflict' = ข้อมูลต่างกัน · 'legacy' = หลักฐานรุ่นเก่า (ไม่มีลายนิ้วมือ หรือลายนิ้วมือรุ่นก่อน v2) */
+/** 'same' = คำสั่งและข้อมูลตรงกัน · 'conflict' = ข้อมูลต่างกัน · 'legacy' = หลักฐานรุ่นเก่า (ไม่มีลายนิ้วมือ หรือลายนิ้วมือรุ่นก่อนรุ่นปัจจุบัน) */
 function requestMatch_(prev, name, fp) {
   if (prev.legacy || !prev.fp) return 'legacy';
-  // ลายนิ้วมือรุ่นอื่น (v1 ของ v1.2.1 ทิ้งค่าว่าง/false) เทียบกับรุ่นปัจจุบันไม่ได้ → ไม่ถือว่าตรงกันโดยไม่มีหลักฐาน
+  // ลายนิ้วมือรุ่นอื่น (v1: ทิ้งค่าว่าง/false · v2: รวมข้อความตัวเลขต่างรูปแบบ) เทียบกับรุ่นปัจจุบันไม่ได้ → ไม่ถือว่าตรงกันโดยไม่มีหลักฐาน
   if (fpVersion_(prev.fp) !== fpVersion_(fp)) return 'legacy';
   return prev.fp === fp && prev.action === name ? 'same' : 'conflict';
 }
@@ -3042,7 +3055,41 @@ function jDelete_(st, t, keys) {
 
 var OWNER_TH = { USER: 'ผู้ใช้กรอก (ผ่านฟอร์ม/แท็บตั้งค่า)', SYS: 'ระบบบันทึกให้', CALC: 'ระบบคำนวณจาก Log (ห้ามแก้เอง)' };
 var VIEW_PROT_DESC = 'หน้าจอนี้ระบบสร้างให้ — แก้ได้เฉพาะช่องตัวกรองสีฟ้า (แถว 3)';
-var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@', json: '@' };
+// v1.2.3: คอลัมน์ชนิดข้อความ (text) เป็นรูปแบบข้อความล้วน '@' ด้วย — Google Sheets จะไม่แปลง "001234" เป็น 1234 หรือ "TRUE"/"2026-12-01" เป็นค่าอื่น
+var FORMAT_BY_TYPE = { date: 'dd/mm/yyyy', datetime: 'dd/mm/yyyy hh:mm', time: '@', id: '@', ref: '@', json: '@', text: '@' };
+var COLUMN_FORMAT_VERSION = 1; // เพิ่มเมื่อกติการูปแบบคอลัมน์เปลี่ยน → ไฟล์ที่ติดตั้งก่อนหน้าจะถูกปรับรูปแบบให้เองครั้งเดียว (ensureColumnFormats_)
+
+/** รูปแบบตัวเลขของคอลัมน์ตามชนิดข้อมูล (ใช้ทั้งตอน Setup และกับแถวที่ระบบเพิ่มใหม่) */
+function columnFormat_(t, f) {
+  if (t === 'settings' && f[0] === 'Value') return '@';
+  return FORMAT_BY_TYPE[f[1]] || null;
+}
+/** ใส่รูปแบบคอลัมน์ให้ช่วงแถว fromRow..fromRow+n-1 ของตาราง t (เฉพาะคอลัมน์ที่ชนิดกำหนดรูปแบบไว้) */
+function applyColumnFormats_(t, sh, header, fromRow, n) {
+  if (!SCHEMA[t] || n <= 0) return;
+  header.forEach(function (h, i) {
+    var f = h ? fieldDef_(t, h) : null;
+    var fmt = f ? columnFormat_(t, f) : null;
+    if (fmt) sh.getRange(fromRow, i + 1, n, 1).setNumberFormat(fmt);
+  });
+}
+/**
+ * ไฟล์ที่ติดตั้งก่อน v1.2.3 และยังไม่ได้รัน ติดตั้ง/ซ่อมโครงสร้าง หลังอัปเกรด: ปรับรูปแบบคอลัมน์ของทุกตารางครั้งเดียว
+ * ก่อนคำสั่งแรกเขียนข้อมูล (เรียกภายใต้ Lock) — เปลี่ยนเฉพาะรูปแบบการแสดง/การตีความค่าใหม่ ไม่แก้ค่าที่มีอยู่
+ */
+function ensureColumnFormats_() {
+  var props = PropertiesService.getDocumentProperties();
+  if (num_(props.getProperty('COLUMN_FORMAT_VERSION')) >= COLUMN_FORMAT_VERSION) return false;
+  for (var t in SCHEMA) {
+    var sh = ss_().getSheetByName(SCHEMA[t].sheet);
+    if (!sh) continue;
+    var width = Math.max(sh.getLastColumn(), 1);
+    var header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+    applyColumnFormats_(t, sh, header, 2, Math.max(1, sh.getMaxRows() - 1));
+  }
+  props.setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION));
+  return true;
+}
 
 var DEFAULT_STANDARDS = [
   ['STD-001', 'Napkin', '*', 'CUT', 15, 0.3, 'ผืน'],
@@ -3076,6 +3123,7 @@ function setupStructure_() {
   }
   __tzOffsetMin = null;
   for (var t in SCHEMA) out.push(ensureTable_(t));
+  props.setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION)); // ensureTable_ ใส่รูปแบบคอลัมน์ครบแล้ว
   out.push(ensureLists_());
   clearTableCache_();
   out.push(ensureSettingsDefaults_());
@@ -3137,8 +3185,7 @@ function ensureTable_(t) {
   header.forEach(function (h, i) {
     var f = fieldDef_(t, h);
     if (!f) return;
-    var fmt = FORMAT_BY_TYPE[f[1]];
-    if (t === 'settings' && f[0] === 'Value') fmt = '@';
+    var fmt = columnFormat_(t, f);
     if (fmt) sh.getRange(2, i + 1, rowsN, 1).setNumberFormat(fmt);
     if (f[1] === 'bool' && sh.getName().indexOf('CFG_') === 0) {
       sh.getRange(2, i + 1, rowsN, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
@@ -3334,6 +3381,8 @@ function runAction_(name, p, fn) {
     var result = withLock_(function () {
       clearTableCache_();
       __logBuffer = [];
+      // 0) ไฟล์ที่อัปเกรดแล้วยังไม่รัน Setup: ปรับรูปแบบคอลัมน์ข้อความครั้งเดียวก่อนเขียน (เลขอ้างอิงไม่เสียศูนย์นำหน้า) — ล้มเหลวไม่ขวางคำสั่ง
+      try { ensureColumnFormats_(); } catch (fe) { /* ลองใหม่ในคำสั่งถัดไป */ }
       // 1) คำขอที่ค้างจากครั้งก่อน (ของใครก็ได้) ต้องถูกทำให้ครบก่อน — ไม่บันทึกทับข้อมูลครึ่ง ๆ กลาง ๆ
       var J = readJournal_();
       recovered = recoverPendingRequests_(J);

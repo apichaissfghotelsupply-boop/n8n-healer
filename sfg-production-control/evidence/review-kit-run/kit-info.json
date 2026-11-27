@@ -1,9 +1,10 @@
 {
   "kitZip": "sfg-production-v1.2.1-review-20261127.zip",
   "kitSha256": "4696065a257e063675b63d1b9d561696821263206150aad6982efcb2acebda85",
-  "kitPath": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final122/kit-after/sfg-production-v1.2.1-review-20261127/run-review.js",
-  "baseZip": "sfg-production-control-v1.2.1-review.zip",
-  "baseSha256": "604766e3e61804bd4668a8322c1961dbde1f550ab707e25d95cf4fa701b6e609",
+  "kitPath": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final123/kit-after/sfg-production-v1.2.1-review-20261127/run-review.js",
+  "baseZip": "sfg-production-control-v1.2.2-review.zip",
+  "baseSha256": "5aa984d226a8204ecaf7b1a26be216e3f0108dc8230feab5623e275173d77459",
   "node": "v22.23.5",
-  "collectedAt": "2026-11-27T06:40:32.083Z"
+  "collectedAt": "2026-11-27T07:20:04.339Z",
+  "note": "Reviewer kit for the v1.2.2 review was not received; this is the latest real kit available (v1.2.1), used as a regression check."
 }

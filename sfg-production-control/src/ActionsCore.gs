@@ -19,6 +19,8 @@ function runAction_(name, p, fn) {
     var result = withLock_(function () {
       clearTableCache_();
       __logBuffer = [];
+      // 0) ไฟล์ที่อัปเกรดแล้วยังไม่รัน Setup: ปรับรูปแบบคอลัมน์ข้อความครั้งเดียวก่อนเขียน (เลขอ้างอิงไม่เสียศูนย์นำหน้า) — ล้มเหลวไม่ขวางคำสั่ง
+      try { ensureColumnFormats_(); } catch (fe) { /* ลองใหม่ในคำสั่งถัดไป */ }
       // 1) คำขอที่ค้างจากครั้งก่อน (ของใครก็ได้) ต้องถูกทำให้ครบก่อน — ไม่บันทึกทับข้อมูลครึ่ง ๆ กลาง ๆ
       var J = readJournal_();
       recovered = recoverPendingRequests_(J);
