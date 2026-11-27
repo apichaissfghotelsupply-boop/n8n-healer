@@ -22,13 +22,17 @@ function runAction_(name, p, fn) {
       // 1) คำขอที่ค้างจากครั้งก่อน (ของใครก็ได้) ต้องถูกทำให้ครบก่อน — ไม่บันทึกทับข้อมูลครึ่ง ๆ กลาง ๆ
       var J = readJournal_();
       recovered = recoverPendingRequests_(J);
-      // 2) กันบันทึกซ้ำจากหลักฐานถาวร (SYS_Requests) ไม่ใช่ cache อย่างเดียว
-      var rid = str_(p.requestId);
+      drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes ภายใต้ Lock เดียวกับผู้เขียนอื่น
+      // 2) กันบันทึกซ้ำจากหลักฐานถาวร (SYS_Requests) และผูก Request ID กับข้อมูลคำขอ (ลายนิ้วมือ)
+      //    ตรงกัน = ตอบผลเดิม · ข้อมูลต่าง/หลักฐานรุ่นเก่า = ปฏิเสธชัดเจน (ไม่สร้างรหัสใหม่แทน ไม่บันทึกข้อมูลที่แก้)
+      var rid = str_(p.requestId), fp = requestFingerprint_(name, p);
       if (rid) {
         var prev = lookupRequest_(rid, recovered.length ? readJournal_() : J);
-        if (prev && prev.status === 'DONE') {
-          if (sameRequest_(prev, name, p)) return duplicateResult_(prev);
-          rid = rid + '#' + shortUid_(); // รหัสคำขอเดิมถูกใช้กับรายการอื่นแล้ว → ถือเป็นคำขอใหม่
+        if (prev) {
+          var kind = requestMatch_(prev, name, fp);
+          var wasRecovered = recovered.some(function (x) { return x.requestId === rid; });
+          if (kind === 'same' && prev.status === 'DONE') return duplicateResult_(prev);
+          return conflictResult_(prev, kind === 'same' ? 'conflict' : kind, rid, wasRecovered);
         }
       } else {
         rid = 'SRV-' + shortUid_();
@@ -48,7 +52,7 @@ function runAction_(name, p, fn) {
       out.ok = true;
       out.warnings = (out.warnings || []).concat(ctx.warnings);
       // 4) เขียนผ่าน Journal: บันทึกคำขอ → เขียนจริง → ปิดคำขอ
-      commitRequest_(name, p, rid, out);
+      commitRequest_(name, p, rid, out, fp);
       if (recovered.length) {
         out.warnings.push('ระบบทำรายการที่บันทึกค้างก่อนหน้าให้ครบแล้ว: ' + recovered.map(function (x) { return x.action + (x.target ? ' ' + x.target : ''); }).join(', '));
       }
@@ -61,7 +65,9 @@ function runAction_(name, p, fn) {
     __logBuffer = [];
     if (inUow_()) rollbackUow_();
     clearTableCache_();
-    return { ok: false, message: (e && e.message) ? e.message : String(e) };
+    var res = { ok: false, message: (e && e.message) ? e.message : String(e) };
+    if (e && e.uncertain) { res.uncertain = true; res.requestId = e.requestId; } // ยังยืนยันผลไม่ได้ → ฟอร์มให้ลองรายการเดิมซ้ำ
+    return res;
   }
 }
 

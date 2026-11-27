@@ -250,7 +250,7 @@ test('RISK1', 'P1', 'รีเฟรช/onEdit ต้องเขียนข้
   ok(ss._lock.held === false, 'ปล่อย Lock คืนหลังทำงานเสร็จทุกครั้ง');
 });
 
-test('RISK1b', 'P1', 'ขณะผู้ใช้อื่นถือ Lock: คำสั่งบันทึกถูกปฏิเสธโดยไม่เขียนอะไร · รีเฟรชแจ้งว่าไม่ว่าง · การแก้ไขตรงในชีตยังมี Change Log', () => {
+test('RISK1b', 'P1', 'ขณะผู้ใช้อื่นถือ Lock: คำสั่งบันทึกถูกปฏิเสธโดยไม่เขียนอะไร · รีเฟรชแจ้งว่าไม่ว่าง · การแก้ไขตรงในชีตยังมี Change Log (ครั้งเดียว หลังได้ Lock)', () => {
   const C = fresh();
   const o = newOrder(C, 100);
   const c = cutJob(C, o.batch, 100);
@@ -265,12 +265,20 @@ test('RISK1b', 'P1', 'ขณะผู้ใช้อื่นถือ Lock: ค
   const wrote = ss._writes.filter((w) => /^(DB_|LOG_|SYS_)/.test(w.sheet)).length;
   const rr = C.sfgRefreshAfterAction();
   cell.setValue('แก้ระหว่างมีคนบันทึก');
+  ss._writes = [];
   C.onEdit({ range: cell, source: ss, value: 'แก้ระหว่างมีคนบันทึก', oldValue: '' });
+  // v1.2.1 (ข้อกำหนดผู้ตรวจรอบ 3): ห้ามเขียน LOG_Changes นอก Lock แม้รอ Lock ไม่ได้ → เหตุการณ์ต้องเข้าคิวถาวร แล้วเขียนภายหลังภายใต้ Lock
+  const logWritesWhileBusy = ss._writes.filter((w) => w.sheet === C.SH.LOG).length;
+  const queuedWhileBusy = C.pendingRequests_().some((q) => q.kind === 'audit');
   ss._lock.busy = false;
   ok(!r.ok && /ผู้ใช้อื่น/.test(r.message || ''), 'คำสั่งบันทึกถูกปฏิเสธพร้อมข้อความให้ลองใหม่: ' + (r.message || ''));
   eq(wrote, 0, 'ไม่มีการเขียนข้อมูลร่วมใด ๆ ระหว่างรอ Lock');
   ok(!rr.ok, 'รีเฟรชหลังบันทึกแจ้งว่าไม่สำเร็จ (ไม่วาดทับระหว่างคนอื่นบันทึก): ' + (rr.message || ''));
-  ok(rowsOf(C, 'changelog').length === logs0 + 1 && rowsOf(C, 'changelog').some((x) => x.action === 'SHEET_EDIT'), 'การแก้ไขตรงในชีตยังถูกบันทึก Change Log (ต่อท้ายแบบ atomic)');
+  eq(logWritesWhileBusy, 0, 'แก้ไขตรงระหว่างผู้อื่นถือ Lock: ไม่เขียน LOG_Changes นอก Lock');
+  ok(queuedWhileBusy, 'เหตุการณ์แก้ไขตรงถูกเก็บในคิวถาวร (ไม่หาย)');
+  const rr2 = C.sfgRefreshAfterAction();
+  const edits = rowsOf(C, 'changelog').filter((x) => x.action === 'SHEET_EDIT');
+  ok(rr2.ok && edits.length === 1 && rowsOf(C, 'changelog').length === logs0 + 1, 'ผู้อื่นปล่อย Lock แล้วรีเฟรช: Change Log ของการแก้ไขตรงมีครั้งเดียว (ไม่หาย ไม่ซ้ำ)');
   eq(J(C, c).out.good, 0, 'ยอดงานไม่เปลี่ยน');
 });
 

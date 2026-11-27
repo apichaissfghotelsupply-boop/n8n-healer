@@ -1,0 +1,408 @@
+
+=== original-quantity ===
+PASS Q1 invalid receipt/close must leave all persistent quantities unchanged
+PASS Q2 voiding completed receipt must reopen outstanding job
+PASS Q3 negative intermediate receipt adjustment must preserve downstream conservation
+PASS Q4 VOID must not permit a negative individual cutting job
+PASS Q5 cancellation must reject outstanding WIP or permit settlement receipts
+PASS Q6 actual sewing start requires an actual available/sent batch
+PASS CONTROL repeated rework yields 100 accepted pieces, not 105 or 110
+
+7/7 assertions-based scenarios pass
+
+
+=== original-runtime ===
+{
+  "name": "Sidebar race: late reply for old selection changes displayed job, not submitted job ID",
+  "classification": "DEFECT",
+  "selectedJobId": "JOB-0002",
+  "displayedCard": "JOB-0002",
+  "loadedJobId": "JOB-0002",
+  "receiptPayload": {
+    "jobId": "JOB-0002",
+    "type": "RECEIVE",
+    "qty": 10,
+    "qcPass": 0,
+    "qcFail": 0,
+    "failReason": "",
+    "date": "",
+    "remark": "",
+    "reason": "",
+    "close": false
+  },
+  "bug": false
+}
+{
+  "name": "SaveSettings validates calendar after persisting setting, then discards audit buffer",
+  "classification": "DEFECT",
+  "response": {
+    "ok": false,
+    "message": "เวลาเริ่ม–เลิกงานไม่ถูกต้อง"
+  },
+  "before": "08:00",
+  "after": "08:00",
+  "logDelta": 0,
+  "bug": false
+}
+{
+  "name": "UpdateOrder commits header before rejecting line quantity change missing reason",
+  "classification": "DEFECT",
+  "response": {
+    "ok": false,
+    "message": "การแก้จำนวนสั่งต้องระบุเหตุผล"
+  },
+  "customerAfter": "Original customer",
+  "lineQtyAfter": 100,
+  "logDelta": 0,
+  "bug": false
+}
+{
+  "name": "SetReturnPlan removes previous schedule before date parse fails (server-validation test)",
+  "classification": "DEFECT",
+  "testBoundary": "server-boundary-malformed-payload",
+  "limitation": "Malformed date was supplied to the server function directly; normal browser date controls restrict this input.",
+  "jobId": "JOB-0008",
+  "response": {
+    "ok": false,
+    "message": "รูปแบบวันที่ไม่ถูกต้อง: invalid-date"
+  },
+  "before": 1,
+  "after": 1,
+  "logDelta": 0,
+  "bug": false
+}
+{
+  "name": "CreateOrder duplicate request after allowed cache eviction creates second PDN",
+  "classification": "DEFECT",
+  "first": {
+    "message": "สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+    "pdnId": "PDN-6911-001",
+    "ok": true,
+    "warnings": [],
+    "refresh": true
+  },
+  "retry": {
+    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+    "pdnId": "PDN-6911-001",
+    "ok": true,
+    "duplicate": true,
+    "warnings": []
+  },
+  "orderCount": 1,
+  "bug": false
+}
+{
+  "name": "Sidebar refresh writes shared sheets without acquiring document lock",
+  "classification": "RISK",
+  "diagnostic": "Demonstrates unlocked shared writes and potential race exposure. No live interleaving or data corruption is asserted.",
+  "response": {
+    "ok": true,
+    "text": "อัปเดตล่าสุด 24/11/69 10:00 น."
+  },
+  "lockAcquisitions": 1,
+  "setValuesCalls": 7,
+  "observedRisk": false
+}
+{
+  "name": "Repeat setup changes existing enforced view protection to warning-only",
+  "classification": "DEFECT",
+  "sheet": "05 Dashboard",
+  "beforeWarningOnly": false,
+  "afterWarningOnly": false,
+  "bug": false
+}
+
+Defect checks: 6 passed, 0 reproduced defects.
+Risk diagnostics: 0 exposed of 1; no corruption asserted.
+
+
+=== original-schedule ===
+PASS [control] CTRL-01 Normal calendar and end suggestions still work
+PASS [regression] SCHED-01 Cancelling an unused sewing successor preserves output and QC
+PASS [regression] SCHED-02 Cancelling a PDN resolves or blocks its live manufacturing jobs
+PASS [regression] SCHED-03 A job spanning lunch leaves the break visible
+PASS [regression] SCHED-04 A Friday-to-Monday job does not occupy a nonworking Saturday
+PASS [regression] SCHED-05 Completed work does not cause contradictory live conflict warnings
+PASS [regression] SCHED-06 Outsource rescheduling rejects return before dispatch
+PASS [regression] SCHED-07 Insufficient partially available input produces a shortage warning
+PASS [policy] POLICY-01 Personal leave wins over prior OT unless explicitly overridden
+PASS [edge] EDGE-01 No-capacity horizon does not return a false successful finish
+
+Summary: {"all":{"total":10,"PASS":10,"FAIL":0,"ERROR":0},"regression":{"total":7,"PASS":7,"FAIL":0,"ERROR":0},"policy":{"total":1,"PASS":1,"FAIL":0,"ERROR":0},"edge":{"total":1,"PASS":1,"FAIL":0,"ERROR":0},"control":{"total":1,"PASS":1,"FAIL":0,"ERROR":0}}
+Machine-readable results: /tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final/kit-before/sfg-production-v1.2-review-20261127/checks/schedule/results.json
+
+
+=== v11-followup-quantity ===
+PASS Q6-zero-input-start
+PASS Q4-negative-individual-cut-on-void
+PASS CANCEL-STALE-CREATE
+PASS CONTROL-UNSEWN-RETURN
+PASS CONTROL-CANCEL-BLOCK-AND-LEGACY-SETTLE
+
+
+=== v11-commit-failure ===
+PASS C0 ordinary validation failure is fixed: invalid close persists no receipt
+PASS F1 a failed second commit write must not leave an incomplete request falsely marked successful on retry
+PASS F2 failed replacement of return installments must not erase the previous plan
+PASS F3 audit-log write failure must not duplicate an order when the same request is retried
+
+4/4 scenarios pass
+
+
+=== v11-overlap-break ===
+{
+  "case": "OVERLAPPING_JOBS_BREAK_DISPLAY",
+  "jobs": [
+    "JOB-0001",
+    "JOB-0002"
+  ],
+  "conflictPairs": [
+    {
+      "a": "JOB-0001",
+      "b": "JOB-0002",
+      "resId": "C",
+      "s": 29926770,
+      "e": 29926935
+    }
+  ],
+  "lunchWorkingMinutes": 0,
+  "noonCell": {
+    "v": "พัก · ↕ JOB-0001, ↕ JOB-0002",
+    "bg": "#E9EEF5",
+    "fc": "#64748B",
+    "fs": 8,
+    "ha": "center",
+    "b": false
+  },
+  "expected": "12:00 must remain labelled and styled as nonworking break; conflict may appear in actual working intervals",
+  "defect": false,
+  "scope": "Real server/view functions with original mock; no live Google Sheets test"
+}
+
+
+=== v12-journal ===
+PASS C1 durable identical CREATE_ORDER retry survives cache eviction
+PASS C2 after-write failure of SEND append recovers job state without duplicate quantity
+PASS C3 after-write failure of Change Log leaves one order and one audit row on retry
+PASS C4 failed DONE acknowledgement can be replayed after cache eviction
+PASS C5 journal append acknowledgement lost after persistence is safely replayed before an unrelated save
+PASS C6 incomplete multipart initial journal is aborted before business writes, then retry succeeds
+PASS C7 multipart order recovers after whole line append persisted then threw
+FAIL B1 same request ID with changed CREATE_ORDER payload must not falsely confirm old customer and quantity
+  conflicting payload must be reported; success currently describes the old request, not the submitted customer/quantity
+
+true !== false
+
+FAIL B2 pending SEND 10 followed by edited retry SEND 20 must not silently acknowledge 20 while saving 10
+  recovering old SEND 10 is correct, but the edited SEND 20 must receive a payload-conflict response instead of success
+
+true !== false
+
+FAIL B3 changed target for a reused request ID must not create an unstable identity that duplicates on retry
+  first changed-target request was accepted; identical retry must not add another SEND
+
+20 !== 10
+
+
+7/10 targeted scenarios pass
+
+
+=== v12-manual-audit ===
+[
+  {
+    "id": "LOCK_CONTROL_REFRESH",
+    "classification": "CONTROL",
+    "response": {
+      "ok": true,
+      "text": "อัปเดตล่าสุด 27/11/69 10:00 น."
+    },
+    "writes": 7,
+    "unlocked": [],
+    "pass": true
+  },
+  {
+    "id": "LOCK_CONTROL_MANUAL_EDIT",
+    "classification": "CONTROL",
+    "logDelta": 1,
+    "writes": [
+      {
+        "sheet": "LOG_Changes",
+        "method": "setValues",
+        "locked": true
+      }
+    ],
+    "pass": true
+  },
+  {
+    "id": "LOCK_TIMEOUT_UNGUARDED_APPEND",
+    "classification": "RISK",
+    "logDelta": 1,
+    "writes": [
+      {
+        "sheet": "LOG_Changes",
+        "method": "appendRow",
+        "locked": false
+      }
+    ],
+    "observedRisk": true,
+    "note": "Confirms an audit-log append after lock acquisition fails. No live corruption claimed by this diagnostic alone."
+  },
+  {
+    "id": "MANUAL_AUDIT_WRITE_FAILURE_LOST",
+    "classification": "DEFECT",
+    "logDelta": 0,
+    "bufferLength": 0,
+    "pendingRequests": 0,
+    "toasts": [],
+    "writes": [
+      {
+        "sheet": "LOG_Changes",
+        "method": "setValues",
+        "locked": true
+      }
+    ],
+    "defect": true,
+    "note": "One transient setValues failure after the log buffer is drained. onEdit returns without persisted audit row, retry queue, or visible error."
+  }
+]
+
+
+=== v12-audit-interleaving ===
+{
+  "case": "MANUAL_AUDIT_INTERLEAVING_POSITIVE",
+  "project": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final/base/sfg-production-control",
+  "scope": "Two isolated Apps Script VM contexts share the shipped mock spreadsheet, document/script properties and document cache. An ownership-aware mock lock permits B to acquire after A releases. This is deterministic injected interleaving, not live Google Sheets concurrency.",
+  "status": "FAIL",
+  "checks": [
+    {
+      "name": "A form operation succeeds",
+      "actual": true,
+      "expected": true,
+      "pass": true
+    },
+    {
+      "name": "Safe refresh/drain succeeds",
+      "actual": true,
+      "expected": true,
+      "pass": true
+    },
+    {
+      "name": "Manual SHEET_EDIT audit event is present exactly once after safe drain",
+      "actual": 0,
+      "expected": 1,
+      "pass": false
+    },
+    {
+      "name": "Form A UPDATE_ORDER audit event is retained exactly once",
+      "actual": 1,
+      "expected": 1,
+      "pass": true
+    },
+    {
+      "name": "Manual data edit is retained",
+      "actual": "Manual edit B: must remain audited exactly once",
+      "expected": "Manual edit B: must remain audited exactly once",
+      "pass": true
+    },
+    {
+      "name": "Form A data edit is retained",
+      "actual": "Form A remark: must remain audited exactly once",
+      "expected": "Form A remark: must remain audited exactly once",
+      "pass": true
+    },
+    {
+      "name": "B acquires the shared document lock for post-A drain",
+      "actual": true,
+      "expected": true,
+      "pass": true
+    },
+    {
+      "name": "Shared document lock is released at end",
+      "actual": null,
+      "expected": null,
+      "pass": true
+    }
+  ],
+  "adapter": {
+    "injection": "Intercept the first LOG_Changes range.setValues in form A, after its target row has been selected; invoke B.onEdit before that write.",
+    "drain": "B.sfgRefreshAfterAction() after A has finished and released the shared lock.",
+    "futureRefactor": "If the audit writer no longer uses range.setValues, update only the interleaving hook to pause at the corresponding append/write boundary. Missing hook execution is ERROR. If pending manual audit records use a separate documented drain API, replace drainManualAudit() with that safe public/trigger entry point. Preserve exactly-one SHEET_EDIT and exactly-one UPDATE_ORDER outcomes."
+  },
+  "injected": true,
+  "injectedWhileOwnedByA": true,
+  "reservedRow": 4,
+  "writerResponse": {
+    "message": "บันทึกการแก้ไข AUDIT แล้ว",
+    "ok": true,
+    "warnings": [],
+    "refresh": true
+  },
+  "initialLogCount": 2,
+  "intermediateManualRows": [
+    {
+      "logId": "LOG-Emwyi3noa7324",
+      "action": "SHEET_EDIT",
+      "entity": "DB_Orders",
+      "entityId": "AUDIT",
+      "field": "Customer",
+      "newValue": "Manual edit B: must remain audited exactly once"
+    }
+  ],
+  "manualRowsBeforeDrain": [],
+  "drainResponse": {
+    "ok": true,
+    "text": "อัปเดตล่าสุด 27/11/69 10:00 น."
+  },
+  "finalManualRows": [],
+  "finalWriterRows": [
+    {
+      "logId": "LOG-000003",
+      "action": "UPDATE_ORDER",
+      "entity": "Order",
+      "entityId": "AUDIT",
+      "field": "remark",
+      "newValue": "Form A remark: must remain audited exactly once"
+    }
+  ],
+  "lockTrace": [
+    {
+      "method": "tryLock",
+      "who": "A",
+      "acquired": true,
+      "owner": "A"
+    },
+    {
+      "method": "tryLock",
+      "who": "B",
+      "acquired": false,
+      "owner": "A"
+    },
+    {
+      "method": "releaseLock",
+      "who": "A",
+      "released": true,
+      "owner": null
+    },
+    {
+      "method": "tryLock",
+      "who": "B",
+      "acquired": true,
+      "owner": "B"
+    },
+    {
+      "method": "releaseLock",
+      "who": "B",
+      "released": true,
+      "owner": null
+    }
+  ]
+}
+
+
+=== v12-readiness-controls ===
+PASS READY-STOCK-REQUIRES-EXPLICIT-SEND
+PASS LEGACY-CANCELLED-PDN-BLOCKS-START-AND-SEND
+PASS LEGACY-CANCELLED-PDN-RECEIPT-AND-QC-STILL-ALLOWED
+
+
+Google Sheets live and Chromium are not included in this runner.

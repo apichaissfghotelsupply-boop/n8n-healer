@@ -260,9 +260,23 @@ function withLock_(fn) { return withLockWait_(30000, fn); }
 function withLockWait_(ms, fn) {
   if (__lockDepth > 0) return fn();
   var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(ms)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
+  if (!lock.tryLock(ms)) {
+    var busy = new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
+    busy.lockBusy = true; // รอ Lock ไม่ได้ ≠ เขียนข้อมูลล้มเหลว
+    throw busy;
+  }
   __lockDepth++;
-  try { return fn(); } finally { __lockDepth--; lock.releaseLock(); }
+  try { return fn(); } finally {
+    __lockDepth--;
+    // Google แนะนำให้ flush การเขียนที่ค้างก่อนปล่อย Lock ชั้นนอก (การเขียนจะไม่ไปเกิดหลังผู้อื่นได้ Lock)
+    try { SpreadsheetApp.flush(); } catch (fe) { /* ปล่อย Lock ต่อ */ }
+    lock.releaseLock();
+  }
+}
+/** ทำงานภายใต้ Lock แล้วแยกผล: {value} สำเร็จ · {busy:true} รอ Lock ไม่ได้ · {error} เขียน/ทำงานไม่สำเร็จ */
+function runLocked_(ms, fn) {
+  try { return { value: withLockWait_(ms, fn) }; }
+  catch (e) { return e && e.lockBusy ? { busy: true } : { error: shortErr_(e) }; }
 }
 
 /**

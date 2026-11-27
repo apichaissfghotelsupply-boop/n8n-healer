@@ -9,8 +9,12 @@ const R = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'output', 'test-re
 const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'output', f), 'utf8')); } catch (e) { return null; } };
 const REG = rd('regressions-after.json'), REGD = rd('regressions-dist.json'), UI = rd('ui-after.json'), UID = rd('ui-dist.json'), TD = rd('test-results-dist.json');
 const R2 = rd('regressions-r2-after.json'), R2D = rd('regressions-r2-dist.json');
+const R3 = rd('regressions-r3-after.json'), R3D = rd('regressions-r3-dist.json'), UI3 = rd('ui-r3-after.json'), UI3D = rd('ui-r3-dist.json');
+let KIT = null, KITX = null;
+try { KIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'after-v1.2.1', 'latest-review-results.json'), 'utf8')); KITX = fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'after-v1.2.1', 'exit-code.txt'), 'utf8').trim(); } catch (e) { KIT = null; }
 const ver = /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
-const s2 = (x) => x ? x.summary.PASS + ' ผ่าน · ' + (x.summary.FAIL || 0) + ' ไม่ผ่าน' + (x.checks ? ' · จุดตรวจ ' + x.passed + '/' + x.checks : '') : 'ไม่มีผล';
+const s2 = (x) => !x ? 'ไม่มีผล (NOT RUN)' : (!x.summary.PASS && x.summary['NOT RUN']) ? '⏭ NOT RUN' : x.summary.PASS + ' ผ่าน · ' + (x.summary.FAIL || 0) + ' ไม่ผ่าน' + (x.checks ? ' · จุดตรวจ ' + x.passed + '/' + x.checks : '');
+const kitRow = KIT ? (KITX === '0' ? '✅ ' : '❌ ') + 'exit ' + KITX + ' · ' + KIT.suites.map((x) => x.name + ' ' + (x.exitCode === 0 ? '✓' : '✗')).join(' · ') + ' · รันเมื่อ ' + KIT.runAt + ' (รายละเอียดก่อน–หลังใน FIX_REPORT.md)' : '⏭ ไม่มีผล (NOT RUN)';
 
 const icon = { PASS: '✅ ผ่าน', FAIL: '❌ ไม่ผ่าน', 'NOT RUN': '⏭ ไม่ได้รัน' };
 const req = R.results.filter((r) => /^T\d+$/.test(r.id));
@@ -30,13 +34,15 @@ let md = `# TEST RESULTS — SFG Production Planning & Control v${ver}
 |---|---|
 | **Logic + การทำงานครบวงจรในเครื่อง** (Node.js + Mock ของ Apps Script) | ${R.summary.PASS} กรณีผ่าน · ${R.summary.FAIL || 0} ไม่ผ่าน · จุดตรวจ ${checks - failedChecks}/${checks} ผ่าน |
 | **15 กรณีตามข้อกำหนด** | ${req.filter((r) => r.status === 'PASS').length}/15 ผ่าน · ${req.filter((r) => r.status === 'NOT RUN').length} ไม่ได้รัน (T15 ต้องใช้ Google Sheets จริง) |
-| **ชุดตรวจต้นฉบับของผู้ตรวจรอบ 2** (\`run-review.js\`) | ⏭ **NOT RUN** — ไม่ได้รับไฟล์ชุดตรวจ (ดู FIX_REPORT.md) |
+| **ชุดตรวจจริงของผู้ตรวจรอบ 3** (\`run-review.js\` จาก sfg-production-v1.2-review-20261127) | ${kitRow} |
+| **ชุดเพิ่มของ Claude รอบ 3** (\`run-regressions-r3.js\` — legacy / normalize / คิวประวัติ / flush · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R3)} · dist: ${s2(R3D)} |
+| **ฟอร์ม Chromium รอบ 3** (\`run-ui-tests-r3.js\` — ลองรายการเดิมซ้ำ / conflict / บันทึกเป็นรายการใหม่) | src: ${s2(UI3)} · dist: ${s2(UI3D)} |
 | **ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2** (\`run-regressions-r2.js\` — เขียนจากคำอธิบายในรายงาน ไม่ใช่ชุดตรวจต้นฉบับ) | src: ${s2(R2)} · dist: ${s2(R2D)} |
 | **ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1** (\`run-regressions.js\`) | src: ${s2(REG)} · dist: ${s2(REGD)} |
 | **ฟอร์มในเบราว์เซอร์ Chromium** (\`run-ui-tests.js\` — R1a, R1b, R5u) | src: ${s2(UI)} · dist: ${s2(UID)} |
 | **ชุดเดิมกับไฟล์ติดตั้ง dist/** | ${TD ? TD.summary.PASS + ' ผ่าน · ' + (TD.summary.FAIL || 0) + ' ไม่ผ่าน · ' + (TD.summary['NOT RUN'] || 0) + ' ไม่ได้รัน' : 'ไม่มีผล'} |
 | **บน Google Sheets จริง** | ⏭ **ยังไม่ได้ทดสอบ** — เซสชันพัฒนาไม่มีสิทธิ์ Google Sheets / Apps Script API จึง **ไม่ได้สร้างไฟล์หรือติดตั้งจริง** ผู้ติดตั้งต้องทำเช็กลิสต์ส่วน C ใน TEST_CASES.md |
-| **ตรวจหน้าตา (ภาพจำลองจาก Mock)** | ✅ ทำแล้ว 12 ภาพ (6 หน้าจอ + 6 ฟอร์ม) ใน \`docs/previews/\` — เป็นภาพที่วาดจากค่า/สี/ขนาดที่ระบบเขียนลงชีต ไม่ใช่ภาพจาก Google Sheets |
+| **ตรวจหน้าตา (ภาพจำลองจาก Mock)** | ✅ ทำแล้ว 12 ภาพ (6 หน้าจอ + 6 ฟอร์ม) ใน \`docs/previews/\` (ไม่รวมใน ZIP ฉบับย่อสำหรับผู้ตรวจ) — เป็นภาพที่วาดจากค่า/สี/ขนาดที่ระบบเขียนลงชีต ไม่ใช่ภาพจาก Google Sheets · ไม่ได้ถ่ายภาพใหม่ในรอบนี้ (v1.2.1 ไม่ได้เปลี่ยนหน้าจอ 01–06 · กรอบข้อความใหม่ของฟอร์มตรวจด้วย Chromium ในชุด ui-r3) |
 ${perf ? `| **ปริมาณคำสั่ง Spreadsheet ต่อการรีเฟรช 6 หน้าจอ** | ${perf.msg.replace('refreshAll_ ใช้คำสั่ง Spreadsheet ', '').replace(' (6 หน้าจอ)', '')} (นับจาก Mock รวมการอ่านข้อมูล — เวลาจริงขึ้นกับ Google ต้องวัดในส่วน C ข้อ M7) |\n` : ''}
 ### สิ่งที่การทดสอบในเครื่อง “พิสูจน์ได้” และ “พิสูจน์ไม่ได้”
 
@@ -62,7 +68,9 @@ function block(list) {
   return s;
 }
 md += block(req) + '## ผลรายกรณี — กรณีเสริม\n\n' + block(extra);
-if (R2) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2 (หลังแก้, src)\n\nเขียนจากคำอธิบายในรายงาน (ชุดตรวจต้นฉบับไม่ได้มาถึง) · ผลก่อน–หลังแก้เทียบกันอยู่ใน [FIX_REPORT.md](FIX_REPORT.md)\n\n' + block(R2.results);
+if (R3) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 3 (src)\n\nประกอบชุดตรวจจริงของผู้ตรวจ (ไม่ใช้แทน) · ผลของชุดเดียวกันบน v1.2.0 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 6.1\n\n' + block(R3.results);
+if (UI3) md += '## ผลรายกรณี — ฟอร์ม Chromium รอบ 3 (src)\n\n' + block(UI3.results);
+if (R2) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2 (src)\n\nเขียนจากคำอธิบายในรายงานรอบ 2 (ชุดตรวจต้นฉบับรอบ 2 ไม่ได้มาถึงในตอนนั้น) · RISK1b ปรับตามข้อกำหนดรอบ 3 (ดู FIX_REPORT.md ข้อ 5)\n\n' + block(R2.results);
 if (REG) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (หลังแก้, src)\n\n' + block(REG.results);
 if (UI) md += '## ผลรายกรณี — ฟอร์มในเบราว์เซอร์ (หลังแก้, src)\n\n' + block(UI.results);
 

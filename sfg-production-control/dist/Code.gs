@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.0
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.1
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -82,14 +82,22 @@ function logSheetEdit_(e, sh) {
   var entityId = String(sh.getRange(r.getRow(), 1).getValue());
   var single = r.getNumRows() === 1 && r.getNumColumns() === 1;
   var field = single ? String(header[r.getColumn() - 1]) : r.getA1Notation();
-  logChange_('SHEET_EDIT', sh.getName(), entityId, field, single ? e.oldValue : '(หลายช่อง)', single ? e.value : '(หลายช่อง)', 'แก้ไขตรงในแท็บฐานข้อมูล', 'SHEET_EDIT');
-  try {
-    withLockWait_(8000, function () { flushLog_(); });
-  } catch (busy) {
-    // รอ Lock ไม่ได้ (มีคนกำลังบันทึก) — ต่อท้ายด้วย appendRow ซึ่ง Google เขียนต่อท้ายแบบ atomic เพื่อไม่ให้ประวัติหาย
-    var tb = openTable_('changelog');
-    __logBuffer.forEach(function (row) { row.logId = 'LOG-E' + Date.now().toString(36) + shortUid_().slice(0, 4); tb.sh.appendRow(toRowArray_(tb, row)); });
-    __logBuffer = [];
+  // 1) เก็บ snapshot + รหัส Log ที่คงที่ลงคิวถาวรก่อน (ยังไม่แตะ LOG_Changes) — เหตุการณ์ไม่หายแม้เขียน Log ล้มหรือรอ Lock ไม่ได้
+  var ev = { logId: newAuditEventId_(), timestamp: nowDate_(), user: currentUser_(), action: 'SHEET_EDIT', entity: sh.getName(), entityId: entityId, field: field,
+    oldValue: single ? clipAudit_(e.oldValue) : '(หลายช่อง)', newValue: single ? clipAudit_(e.value) : '(หลายช่อง)', reason: 'แก้ไขตรงในแท็บฐานข้อมูล', source: 'SHEET_EDIT' };
+  var queued = true;
+  try { queueAuditEvents_([ev]); } catch (qe) { queued = false; }
+  // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
+  var st = runLocked_(8000, function () {
+    if (!queued) { __logBuffer = [ev]; flushLog_(); } // คิวใช้ไม่ได้ → เขียนตรงแต่ยังอยู่ใต้ Lock
+    return drainAuditQueue_();
+  });
+  if (st.busy) {
+    e.source.toast(queued ? 'ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ — ประวัติการแก้ไขนี้เก็บไว้แล้ว และจะถูกบันทึกลง LOG_Changes อัตโนมัติเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
+      : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (เก็บลงคิวไม่ได้และระบบกำลังบันทึกของผู้ใช้อื่น) — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
+  } else if (st.error) {
+    e.source.toast(queued ? '⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (' + st.error + ') — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
+      : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (' + st.error + ') — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
   }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
@@ -180,6 +188,10 @@ function integrityReport_() {
   clearTableCache_();
   var data = loadData_(), m = buildModel_(data), issues = [];
   pendingRequests_().forEach(function (q) {
+    if (q.kind === 'audit') {
+      issues.push('ประวัติการแก้ไขตรงที่ยังรอบันทึก ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ') → รีเฟรชหรือบันทึกรายการใดก็ได้ ระบบจะเขียนลง LOG_Changes ให้');
+      return;
+    }
     issues.push('คำขอที่บันทึกค้าง ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ' · เริ่ม ' + q.startedAt + ') — ' +
       (q.lastError || 'ยังเขียนไม่ครบ') + ' → บันทึกรายการใดก็ได้หรือรีเฟรช ระบบจะทำต่อให้ครบ (ถ้าซ้ำหลายครั้งให้ตรวจแท็บ SYS_Requests)');
   });
@@ -226,8 +238,8 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.0';
-var SCHEMA_VERSION = 3;
+var APP_VERSION = '1.2.1';
+var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
 var SH = {
@@ -530,7 +542,8 @@ var SCHEMA = {
       ['Attempts', 'number', 'จำนวนครั้งที่พยายามเขียน', 'SYS'],
       ['Last Error', 'id', 'ข้อผิดพลาดล่าสุดระหว่างเขียน', 'SYS'],
       ['Result', 'json', 'ผลลัพธ์ที่ตอบกลับฟอร์ม (ใช้ตอบคำขอซ้ำ)', 'SYS'],
-      ['Payload', 'json', 'ข้อมูลที่จะเขียนทั้งหมดของคำขอ (ลบเมื่อทำครบ)', 'SYS']
+      ['Payload', 'json', 'ข้อมูลที่จะเขียนทั้งหมดของคำขอ (ลบเมื่อทำครบ)', 'SYS'],
+      ['Fingerprint', 'id', 'ลายนิ้วมือข้อมูลคำขอ (SHA-256 ของคำสั่ง + ข้อมูลธุรกิจที่ normalize แล้ว) — Request ID เดิมต้องมีข้อมูลตรงกันจึงตอบผลเดิม ไม่ตรง = ปฏิเสธ (v1.2.1)', 'SYS']
     ]
   }
 };
@@ -994,9 +1007,23 @@ function withLock_(fn) { return withLockWait_(30000, fn); }
 function withLockWait_(ms, fn) {
   if (__lockDepth > 0) return fn();
   var lock = LockService.getDocumentLock();
-  if (!lock.tryLock(ms)) throw new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
+  if (!lock.tryLock(ms)) {
+    var busy = new Error('ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ กรุณาลองใหม่อีกครั้งใน 1 นาที');
+    busy.lockBusy = true; // รอ Lock ไม่ได้ ≠ เขียนข้อมูลล้มเหลว
+    throw busy;
+  }
   __lockDepth++;
-  try { return fn(); } finally { __lockDepth--; lock.releaseLock(); }
+  try { return fn(); } finally {
+    __lockDepth--;
+    // Google แนะนำให้ flush การเขียนที่ค้างก่อนปล่อย Lock ชั้นนอก (การเขียนจะไม่ไปเกิดหลังผู้อื่นได้ Lock)
+    try { SpreadsheetApp.flush(); } catch (fe) { /* ปล่อย Lock ต่อ */ }
+    lock.releaseLock();
+  }
+}
+/** ทำงานภายใต้ Lock แล้วแยกผล: {value} สำเร็จ · {busy:true} รอ Lock ไม่ได้ · {error} เขียน/ทำงานไม่สำเร็จ */
+function runLocked_(ms, fn) {
+  try { return { value: withLockWait_(ms, fn) }; }
+  catch (e) { return e && e.lockBusy ? { busy: true } : { error: shortErr_(e) }; }
 }
 
 /**
@@ -2549,7 +2576,37 @@ function jDec_(v) {
 function shortUid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
 function shortErr_(e) { var s = (e && e.message) ? e.message : String(e); return s.length > 300 ? s.slice(0, 300) + '…' : s; }
 
-/** สิ่งที่คำขออ้างถึง — ใช้ยืนยันว่าคำขอซ้ำเป็นรายการเดียวกันจริง */
+/* ---------------- ลายนิ้วมือของคำขอ (v1.2.1) ----------------
+ * Request ID เดิมจะได้ผลเดิมก็ต่อเมื่อ “คำสั่ง + ข้อมูลธุรกิจ” ตรงกันจริง (เช่น ประเภท งาน จำนวน ลูกค้า วันที่ รายการสินค้า)
+ * ไม่นับ metadata ของฟอร์ม (requestId, cardJobId) · normalize: ตัดช่องว่าง, ตัวเลขในรูปข้อความ = ตัวเลข,
+ * ค่าว่าง/false/ไม่ส่ง = เท่ากัน, ไม่สนลำดับชื่อฟิลด์ (ลำดับรายการใน array ยังมีผล เช่น ลำดับรายการสินค้า)
+ */
+var FP_IGNORE_KEYS = { requestId: true, cardJobId: true };
+function canonical_(v) {
+  if (v === null || v === undefined) return undefined;
+  if (isDate_(v)) return toInputDT_(v);
+  if (Array.isArray(v)) return v.map(function (x) { var c = canonical_(x); return c === undefined ? null : c; });
+  if (typeof v === 'object') {
+    var o = {}, keys = Object.keys(v).sort(), n = 0;
+    for (var i = 0; i < keys.length; i++) {
+      if (FP_IGNORE_KEYS[keys[i]]) continue;
+      var c = canonical_(v[keys[i]]);
+      if (c !== undefined) { o[keys[i]] = c; n++; }
+    }
+    return n ? o : undefined;
+  }
+  if (typeof v === 'string') { var s = v.trim(); if (!s) return undefined; return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(s) ? Number(s) : s; }
+  if (typeof v === 'number') return isFinite(v) ? v : undefined;
+  if (typeof v === 'boolean') return v ? true : undefined;
+  return String(v);
+}
+function requestFingerprint_(name, p) {
+  var json = JSON.stringify({ action: name, data: canonical_(p || {}) || {} });
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, json, Utilities.Charset.UTF_8);
+  return 'v1:' + bytes.map(function (b) { var h = (b < 0 ? b + 256 : b).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+}
+
+/** สิ่งที่คำขออ้างถึง (แสดงในบันทึกคำขอ) */
 function targetOf_(p) {
   p = p || {};
   return str_(p.jobId || p.pdnId || p.batchId || p.lineId || p.entryId || p.resId || '');
@@ -2572,7 +2629,9 @@ function journalTable_() {
     var sh = ss_().getSheetByName(SH.REQ);
     if (sh) sh.hideSheet();
   }
-  return openTable_('requests');
+  var tb = openTable_('requests');
+  if (tb.col.fingerprint === undefined) { ensureTable_('requests'); tb = openTable_('requests'); } // แท็บจาก v1.2.0 → เพิ่มคอลัมน์ Fingerprint
+  return tb;
 }
 
 /** อ่านดัชนีคำขอทั้งหมด → { tb, vals, heads:[{row, head}], byRid } */
@@ -2635,28 +2694,62 @@ function finishJournal_(jr, recovered) {
 /* ---------------- ค้นหาคำขอเดิม (กันบันทึกซ้ำ) ---------------- */
 
 /** cache เป็นทางลัด · SYS_Requests เป็นหลักฐานถาวร · รหัสคำขอในธุรกรรมเดิม (ก่อน v1.2) เป็นทางสำรอง */
+/**
+ * หาคำขอเดิมของ Request ID: cache (เฉพาะรูปแบบ v1.2.1 ที่มีลายนิ้วมือ) → SYS_Requests → รหัสคำขอในธุรกรรมเดิม
+ * นโยบายข้อมูลรุ่นเก่า: cache/Journal ที่ไม่มีลายนิ้วมือ และรหัสคำขอที่พบเฉพาะในธุรกรรม (ก่อน v1.2) = legacy
+ * → ยืนยันไม่ได้ว่าเป็นข้อมูลชุดเดียวกัน จึงไม่ตอบว่าสำเร็จ และไม่บันทึกซ้ำ (ตอบ conflict แบบ legacy)
+ */
 function lookupRequest_(rid, J) {
   if (!rid) return null;
   try {
     var c = CacheService.getDocumentCache().get('REQ_' + rid);
-    if (c) {
-      if (c === '1') return { status: 'DONE', legacy: true };
+    if (c && c !== '1') {
       var o = JSON.parse(c);
-      return { status: 'DONE', action: o.a, target: o.t, result: o.r };
+      if (o && o.fp) return { status: 'DONE', action: o.a, target: o.t, fp: o.fp, result: o.r, from: 'cache' };
     }
-  } catch (e) { /* cache ใช้ไม่ได้ → อ่านจากชีต */ }
-  var jr = (J || readJournal_()).byRid[rid];
-  if (jr) return { status: jr.head.status, action: str_(jr.head.action), target: str_(jr.head.target), result: String(jr.head.result || ''), jr: jr };
+  } catch (e) { /* cache ใช้ไม่ได้ / รูปแบบเก่า → อ่านจากชีต */ }
+  J = J || readJournal_();
+  for (var i = J.heads.length - 1; i >= 0; i--) {
+    var h = J.heads[i].head;
+    if (str_(h.requestId) !== rid || h.status === 'ABORTED') continue; // ABORTED = ไม่ได้เขียนอะไร ใช้รหัสนี้ใหม่ได้
+    var fp = str_(h.fingerprint);
+    return { status: h.status, action: str_(h.action), target: str_(h.target), fp: fp, legacy: !fp, result: String(h.result || ''), jr: J.heads[i], from: 'journal' };
+  }
   var tx = readRows_('sewtx');
-  for (var i = 0; i < tx.length; i++) if (str_(tx[i].requestId) === rid) return { status: 'DONE', legacy: true };
+  for (var k = 0; k < tx.length; k++) if (str_(tx[k].requestId) === rid) return { status: 'DONE', legacy: true, from: 'legacy-transaction' };
   var out = readRows_('outlog');
-  for (var k = 0; k < out.length; k++) if (str_(out[k].requestId) === rid) return { status: 'DONE', legacy: true };
+  for (var m = 0; m < out.length; m++) if (str_(out[m].requestId) === rid) return { status: 'DONE', legacy: true, from: 'legacy-transaction' };
   return null;
 }
-function sameRequest_(prev, name, p) { return !!prev.legacy || (prev.action === name && prev.target === targetOf_(p)); }
+/** 'same' = คำสั่งและข้อมูลตรงกัน · 'conflict' = ข้อมูลต่างกัน · 'legacy' = หลักฐานรุ่นเก่าไม่มีลายนิ้วมือ */
+function requestMatch_(prev, name, fp) {
+  if (prev.legacy || !prev.fp) return 'legacy';
+  return prev.fp === fp && prev.action === name ? 'same' : 'conflict';
+}
 
-function cacheRequest_(rid, name, p, result) {
-  try { CacheService.getDocumentCache().put('REQ_' + rid, JSON.stringify({ a: name, t: targetOf_(p), r: result }), 21600); } catch (e) { /* ignore */ }
+function cacheRequest_(rid, name, p, result, fp) {
+  try { CacheService.getDocumentCache().put('REQ_' + rid, JSON.stringify({ a: name, t: targetOf_(p), fp: fp, r: result }), 21600); } catch (e) { /* ignore */ }
+}
+
+/**
+ * คำตอบเมื่อ Request ID เดิมถูกใช้กับข้อมูลที่ต่างกัน (หรือยืนยันไม่ได้): ไม่บันทึก ไม่ตอบว่าสำเร็จ
+ * แสดงผลของรายการที่บันทึกไว้แล้ว และบอกชัดว่าข้อมูลที่ส่งมาครั้งนี้ยังไม่ถูกบันทึก
+ */
+function conflictResult_(prev, kind, rid, recovered) {
+  var r = {};
+  try { r = prev.result ? jDec_(JSON.parse(prev.result)) : {}; } catch (e) { r = {}; }
+  var orig = r.message ? String(r.message) : '';
+  var abandoned = prev.status === 'ABANDONED';
+  var head = kind === 'legacy'
+    ? 'ไม่บันทึก: รหัสคำขอนี้เคยใช้บันทึกรายการไปแล้วก่อนอัปเกรด ระบบยืนยันไม่ได้ว่าเป็นข้อมูลชุดเดียวกัน'
+    : abandoned
+      ? 'ไม่บันทึก: รหัสคำขอนี้เป็นของรายการที่บันทึกค้างและผู้ดูแลระบบสั่งไม่ทำต่อ (ABANDONED) — ระบบไม่ทำรายการนี้ซ้ำ เพราะอาจมีข้อมูลบางส่วนถูกเขียนไปแล้ว'
+      : 'ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว';
+  return {
+    ok: false, conflict: true, legacy: kind === 'legacy', abandoned: abandoned, requestId: rid, previous: r, recoveredPrevious: !!recovered, warnings: [],
+    message: head + (orig ? ' — รายการที่บันทึกไว้: ' + orig : '') + (recovered ? ' (ระบบเพิ่งทำรายการเดิมที่ค้างอยู่ให้ครบ)' : '') +
+      ' · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”'
+  };
 }
 
 /** คำตอบของคำขอซ้ำ: ผลเดิมของรายการที่บันทึกไว้ */
@@ -2669,16 +2762,68 @@ function duplicateResult_(prev) {
   return r;
 }
 
+/* ---------------- คิวถาวรของประวัติการแก้ไขตรงในชีต (v1.2.1) ----------------
+ * onEdit เก็บ snapshot ของเหตุการณ์พร้อมรหัส Log ที่คงที่ลง Document Properties (1 key ต่อ 1 เหตุการณ์) ก่อนเสมอ
+ * แล้วจึงเขียนลง LOG_Changes ภายใต้ Document Lock เท่านั้น (drain) — ไม่มีการเขียน LOG_Changes นอก Lock
+ * drain ทำซ้ำได้: ข้ามรหัสที่มีใน LOG_Changes แล้ว และลบออกจากคิวหลังเขียนสำเร็จเท่านั้น → ประวัติครบครั้งเดียว ไม่หาย ไม่ซ้ำ
+ * drain ทุกครั้งที่: แก้ไขตรงในชีต (ถ้าได้ Lock) · คำสั่งจากฟอร์ม · รีเฟรชทุกแบบ
+ */
+var AUDITQ_PREFIX = 'SFG_AUDITQ_';
+var AUDIT_VALUE_MAX = 1000; // ตัดค่าที่ยาวมากในคิว: Properties เก็บได้ ~9 KB ต่อค่า และอักษรไทย = 3 ไบต์ (ค่าเดิม+ค่าใหม่ ≤ ~6 KB)
+
+function newAuditEventId_() {
+  return 'LOG-M' + Date.now().toString(36).toUpperCase() + shortUid_().slice(0, 6).toUpperCase();
+}
+function clipAudit_(v) { var s = displayVal_(v); return s.length > AUDIT_VALUE_MAX ? s.slice(0, AUDIT_VALUE_MAX) + '…(ตัด)' : s; }
+
+/** เก็บเหตุการณ์ลงคิวถาวร (เขียนครั้งเดียว ไม่ต้องใช้ Lock เพราะแต่ละเหตุการณ์มี key ของตัวเอง) */
+function queueAuditEvents_(rows) {
+  var o = {};
+  rows.forEach(function (r) { o[AUDITQ_PREFIX + r.logId] = JSON.stringify(jEnc_(r)); });
+  PropertiesService.getDocumentProperties().setProperties(o);
+}
+/** เหตุการณ์ที่ยังรอเขียนลง LOG_Changes (เรียงตามเวลา) */
+function pendingAuditEvents_() {
+  var all = PropertiesService.getDocumentProperties().getProperties(), out = [];
+  for (var k in all) {
+    if (k.indexOf(AUDITQ_PREFIX) !== 0) continue;
+    try { var r = jDec_(JSON.parse(all[k])); r._key = k; out.push(r); } catch (e) { out.push({ _key: k, logId: k.slice(AUDITQ_PREFIX.length), action: 'SHEET_EDIT', reason: 'ข้อมูลในคิวเสีย: ' + shortErr_(e) }); }
+  }
+  out.sort(function (a, b) { return (toLM_(a.timestamp) || 0) - (toLM_(b.timestamp) || 0) || (a._key < b._key ? -1 : 1); });
+  return out;
+}
+/** เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว */
+function drainAuditQueue_() {
+  if (__lockDepth <= 0) throw new Error('ภายในระบบ: drainAuditQueue_ ต้องเรียกภายใต้ Document Lock');
+  var q = pendingAuditEvents_();
+  if (!q.length) return 0;
+  var c = jKeys_({}, 'changelog');
+  var todo = q.filter(function (r) { return !c.keys[r.logId]; });
+  if (todo.length) appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
+  var props = PropertiesService.getDocumentProperties();
+  q.forEach(function (r) { props.deleteProperty(r._key); });
+  return todo.length;
+}
+/** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า) */
+function drainAuditQueueSafe_() { try { return drainAuditQueue_(); } catch (e) { return -1; } }
+
 /* ---------------- ทำคำขอที่ค้างให้ครบ ---------------- */
 
 /** คำขอที่ยังเขียนไม่ครบ (ใช้แสดงในเมนูตรวจความถูกต้องของข้อมูล) */
 function pendingRequests_() {
+  var out = [];
   try {
-    return readJournal_().heads.filter(function (jr) { return jr.head.status === 'PENDING'; }).map(function (jr) {
+    out = readJournal_().heads.filter(function (jr) { return jr.head.status === 'PENDING'; }).map(function (jr) {
       var h = jr.head;
-      return { requestId: str_(h.requestId), action: str_(h.action), target: str_(h.target), user: str_(h.user), startedAt: str_(h.startedAt), attempts: num_(h.attempts), lastError: str_(h.lastError) };
+      return { kind: 'request', requestId: str_(h.requestId), action: str_(h.action), target: str_(h.target), user: str_(h.user), startedAt: str_(h.startedAt), attempts: num_(h.attempts), lastError: str_(h.lastError) };
     });
-  } catch (e) { return []; }
+  } catch (e) { out = []; }
+  try {
+    pendingAuditEvents_().forEach(function (r) {
+      out.push({ kind: 'audit', requestId: str_(r.logId), action: 'บันทึกประวัติการแก้ไขตรง (' + str_(r.entity) + ' · ' + str_(r.field) + ')', target: str_(r.entityId), user: str_(r.user), startedAt: str_(r.timestamp), attempts: 0, lastError: 'ยังไม่ได้เขียนลง LOG_Changes' });
+    });
+  } catch (e2) { /* ignore */ }
+  return out;
 }
 
 /**
@@ -2720,21 +2865,42 @@ function recoverPendingRequests_(J0) {
  * เขียนผลของคำสั่งที่ผ่านการตรวจแล้ว: Journal (PENDING) → เขียนจริง → DONE
  * ล้มเหลวระหว่างเขียนจริง → throw พร้อมข้อความให้กดบันทึกซ้ำ (คำขอยังค้างใน Journal และจะถูกทำต่อให้ครบ)
  */
-function commitRequest_(name, p, rid, out) {
+/** error ที่ยังยืนยันผลไม่ได้ (อาจมีคำขอค้าง) — ฟอร์มจะให้ลองรายการเดิมซ้ำด้วยรหัสเดิมแทนการสร้างรายการใหม่ */
+function uncertainError_(msg, rid) { var e = new Error(msg); e.uncertain = true; e.requestId = rid; return e; }
+
+/** หลังเขียนบันทึกคำขอแล้วไม่ได้รับคำตอบ: ตรวจว่ามีคำขอค้างจริงหรือไม่ เพื่อบอกผู้ใช้ตามจริง (ไม่ยืนยันว่า “ไม่มีผล”) */
+function journalWriteOutcome_(rid) {
+  try {
+    var J = readJournal_();
+    for (var i = J.heads.length - 1; i >= 0; i--) {
+      var jr = J.heads[i];
+      if (str_(jr.head.requestId) !== rid || jr.head.status !== 'PENDING') continue;
+      return journalPayload_(J, jr) === null ? 'incomplete' : 'pending';
+    }
+    return 'absent';
+  } catch (e) { return 'unknown'; }
+}
+
+function commitRequest_(name, p, rid, out, fp) {
   var ops = takeUowOps_();
   var logs = takeLogRows_();
   if (logs.length) ops.push({ op: 'append', t: 'changelog', rows: logs.map(function (r) { return schemaFields_('changelog', r); }) });
   var result = jResult_(out);
-  if (!ops.length) { cacheRequest_(rid, name, p, result); return; }
+  if (!ops.length) { cacheRequest_(rid, name, p, result, fp); return; }
   var head = {
     requestId: rid, part: 0, status: 'PENDING', parts: 1, action: name, target: targetOf_(p), user: currentUser_(),
-    startedAt: toInputDT_(nowDate_()), finishedAt: '', attempts: 1, lastError: '', result: result, payload: ''
+    startedAt: toInputDT_(nowDate_()), finishedAt: '', attempts: 1, lastError: '', result: result, payload: '', fingerprint: fp || ''
   };
   var jr;
   try {
     jr = writeJournal_(head, JSON.stringify(jEnc_({ v: 1, ops: ops })));
   } catch (e) {
-    throw new Error('บันทึกไม่สำเร็จ: เขียนบันทึกคำขอไม่ได้ (' + shortErr_(e) + ') — ยังไม่มีข้อมูลใดถูกบันทึก ลองใหม่ได้');
+    var st = journalWriteOutcome_(rid), why = ' (' + shortErr_(e) + ')';
+    if (st === 'pending') throw uncertainError_('ยังยืนยันผลไม่ได้: ระบบบันทึกคำขอนี้ไว้แล้ว (รหัส ' + rid + ') แต่ยังไม่ได้เขียนข้อมูล' + why +
+      ' — คำขอจะถูกทำต่อให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ) และอย่าบันทึกเป็นรายการใหม่จนกว่าจะตรวจยอด', rid);
+    if (st === 'incomplete') throw uncertainError_('ยังยืนยันผลไม่ได้: บันทึกคำขอได้ไม่ครบ' + why + ' — ระบบจะยกเลิกคำขอที่ไม่ครบนี้เอง และยังไม่มีข้อมูลงานถูกเขียน · กด “ลองบันทึกรายการเดิมซ้ำ” ได้', rid);
+    throw uncertainError_('ยังยืนยันผลไม่ได้: เขียนบันทึกคำขอไม่สำเร็จ' + why + (st === 'absent' ? ' และตรวจไม่พบคำขอค้าง' : ' และตรวจสอบคำขอค้างไม่ได้') +
+      ' — ยังไม่อาจยืนยันได้ว่าไม่มีผลเลย · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อตรวจผลก่อน (ไม่เกิดรายการซ้ำ) แล้วจึงตัดสินใจบันทึกใหม่', rid);
   }
   clearTableCache_();
   try {
@@ -2742,11 +2908,11 @@ function commitRequest_(name, p, rid, out) {
   } catch (e2) {
     clearTableCache_();
     try { updateJournalHead_(jr, { lastError: shortErr_(e2) }); } catch (x) { /* ignore */ }
-    throw new Error('บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (' + shortErr_(e2) + ') — ระบบจำคำขอนี้ไว้แล้ว (รหัส ' + rid +
-      ') กด “บันทึก” อีกครั้งเพื่อทำส่วนที่เหลือให้ครบ โดยไม่เกิดรายการซ้ำ');
+    throw uncertainError_('บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (' + shortErr_(e2) + ') — ระบบจำคำขอนี้ไว้แล้ว (รหัส ' + rid +
+      ') และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)', rid);
   }
   try { finishJournal_(jr, false); } catch (e3) { /* ข้อมูลครบแล้ว — คำสั่งถัดไปจะปิดสถานะคำขอนี้ให้ */ }
-  cacheRequest_(rid, name, p, result);
+  cacheRequest_(rid, name, p, result, fp);
   try { if (jr.row > JOURNAL_PRUNE_AT) pruneJournal_(); } catch (e4) { /* ignore */ }
 }
 
@@ -3141,13 +3307,17 @@ function runAction_(name, p, fn) {
       // 1) คำขอที่ค้างจากครั้งก่อน (ของใครก็ได้) ต้องถูกทำให้ครบก่อน — ไม่บันทึกทับข้อมูลครึ่ง ๆ กลาง ๆ
       var J = readJournal_();
       recovered = recoverPendingRequests_(J);
-      // 2) กันบันทึกซ้ำจากหลักฐานถาวร (SYS_Requests) ไม่ใช่ cache อย่างเดียว
-      var rid = str_(p.requestId);
+      drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes ภายใต้ Lock เดียวกับผู้เขียนอื่น
+      // 2) กันบันทึกซ้ำจากหลักฐานถาวร (SYS_Requests) และผูก Request ID กับข้อมูลคำขอ (ลายนิ้วมือ)
+      //    ตรงกัน = ตอบผลเดิม · ข้อมูลต่าง/หลักฐานรุ่นเก่า = ปฏิเสธชัดเจน (ไม่สร้างรหัสใหม่แทน ไม่บันทึกข้อมูลที่แก้)
+      var rid = str_(p.requestId), fp = requestFingerprint_(name, p);
       if (rid) {
         var prev = lookupRequest_(rid, recovered.length ? readJournal_() : J);
-        if (prev && prev.status === 'DONE') {
-          if (sameRequest_(prev, name, p)) return duplicateResult_(prev);
-          rid = rid + '#' + shortUid_(); // รหัสคำขอเดิมถูกใช้กับรายการอื่นแล้ว → ถือเป็นคำขอใหม่
+        if (prev) {
+          var kind = requestMatch_(prev, name, fp);
+          var wasRecovered = recovered.some(function (x) { return x.requestId === rid; });
+          if (kind === 'same' && prev.status === 'DONE') return duplicateResult_(prev);
+          return conflictResult_(prev, kind === 'same' ? 'conflict' : kind, rid, wasRecovered);
         }
       } else {
         rid = 'SRV-' + shortUid_();
@@ -3167,7 +3337,7 @@ function runAction_(name, p, fn) {
       out.ok = true;
       out.warnings = (out.warnings || []).concat(ctx.warnings);
       // 4) เขียนผ่าน Journal: บันทึกคำขอ → เขียนจริง → ปิดคำขอ
-      commitRequest_(name, p, rid, out);
+      commitRequest_(name, p, rid, out, fp);
       if (recovered.length) {
         out.warnings.push('ระบบทำรายการที่บันทึกค้างก่อนหน้าให้ครบแล้ว: ' + recovered.map(function (x) { return x.action + (x.target ? ' ' + x.target : ''); }).join(', '));
       }
@@ -3180,7 +3350,9 @@ function runAction_(name, p, fn) {
     __logBuffer = [];
     if (inUow_()) rollbackUow_();
     clearTableCache_();
-    return { ok: false, message: (e && e.message) ? e.message : String(e) };
+    var res = { ok: false, message: (e && e.message) ? e.message : String(e) };
+    if (e && e.uncertain) { res.uncertain = true; res.requestId = e.requestId; } // ยังยืนยันผลไม่ได้ → ฟอร์มให้ลองรายการเดิมซ้ำ
+    return res;
   }
 }
 
@@ -4735,6 +4907,9 @@ function refreshAll_() {
       var rec = recoverPendingRequests_();
       if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
     } catch (e) { note = ' · ⚠ ' + e.message; }
+    var aud = drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
+    if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
+    else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว)';
     clearTableCache_();
     var m = buildModel_(loadData_());
     updateOptions_(m);

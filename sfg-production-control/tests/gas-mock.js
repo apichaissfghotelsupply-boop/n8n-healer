@@ -314,7 +314,17 @@ function createGlobals(opts) {
       WrapStrategy: { WRAP: 'WRAP', CLIP: 'CLIP', OVERFLOW: 'OVERFLOW' }, BorderStyle: { SOLID: 'SOLID', DOTTED: 'DOTTED', DASHED: 'DASHED' },
       ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' }, flush: () => {}
     },
-    Utilities: { formatDate, getUuid: () => crypto.randomUUID(), sleep: () => {} },
+    Utilities: {
+      formatDate, getUuid: () => crypto.randomUUID(), sleep: () => {},
+      DigestAlgorithm: { SHA_256: 'SHA_256', MD5: 'MD5', SHA_1: 'SHA_1' }, Charset: { UTF_8: 'UTF_8', US_ASCII: 'US_ASCII' },
+      // เหมือน Apps Script: คืน byte[] แบบมีเครื่องหมาย (-128..127)
+      computeDigest: (alg, value, charset) => {
+        const algo = { SHA_256: 'sha256', MD5: 'md5', SHA_1: 'sha1' }[alg];
+        if (!algo) throw new Error('Mock: unsupported DigestAlgorithm ' + alg);
+        if (charset !== undefined && charset !== 'UTF_8' && charset !== 'US_ASCII') throw new Error('Mock: unsupported Charset ' + charset);
+        return Array.from(crypto.createHash(algo).update(String(value), 'utf8').digest()).map((x) => (x > 127 ? x - 256 : x));
+      }
+    },
     Session: { getActiveUser: () => ({ getEmail: () => opts.user || 'lead@sfg.test' }), getEffectiveUser: () => ({ getEmail: () => 'owner@sfg.test' }), getScriptTimeZone: () => TZ },
     PropertiesService: { getDocumentProperties: () => props(store.doc), getScriptProperties: () => props(store.script), getUserProperties: () => props(store.user) },
     CacheService: { getDocumentCache: () => ({ get: (k) => (k in store.cache ? store.cache[k] : null), put: (k, v, s) => { if (s > 21600) throw new Error('Mock: cache max 21600s'); store.cache[k] = String(v); }, remove: (k) => { delete store.cache[k]; } }) },

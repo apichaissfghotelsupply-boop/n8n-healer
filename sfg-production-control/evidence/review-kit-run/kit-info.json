@@ -1,0 +1,9 @@
+{
+  "kitZip": "sfg-production-v1.2-review-20261127.zip",
+  "kitSha256": "2c139a41815bf78dc19a71af20c451664d3cdb63f4eded22475cfe626f18dfea",
+  "kitPath": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final/kit-after/sfg-production-v1.2-review-20261127/run-review.js",
+  "baseZip": "sfg-production-control-v1.2.0-review.zip",
+  "baseSha256": "644eaf42b920352050da4f6ee633aca83980df2a323448c650049a45c0fc9bb9",
+  "node": "v22.23.5",
+  "collectedAt": "2026-11-27T04:48:19.010Z"
+}

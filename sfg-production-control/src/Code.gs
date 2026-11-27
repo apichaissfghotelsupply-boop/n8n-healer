@@ -74,14 +74,22 @@ function logSheetEdit_(e, sh) {
   var entityId = String(sh.getRange(r.getRow(), 1).getValue());
   var single = r.getNumRows() === 1 && r.getNumColumns() === 1;
   var field = single ? String(header[r.getColumn() - 1]) : r.getA1Notation();
-  logChange_('SHEET_EDIT', sh.getName(), entityId, field, single ? e.oldValue : '(หลายช่อง)', single ? e.value : '(หลายช่อง)', 'แก้ไขตรงในแท็บฐานข้อมูล', 'SHEET_EDIT');
-  try {
-    withLockWait_(8000, function () { flushLog_(); });
-  } catch (busy) {
-    // รอ Lock ไม่ได้ (มีคนกำลังบันทึก) — ต่อท้ายด้วย appendRow ซึ่ง Google เขียนต่อท้ายแบบ atomic เพื่อไม่ให้ประวัติหาย
-    var tb = openTable_('changelog');
-    __logBuffer.forEach(function (row) { row.logId = 'LOG-E' + Date.now().toString(36) + shortUid_().slice(0, 4); tb.sh.appendRow(toRowArray_(tb, row)); });
-    __logBuffer = [];
+  // 1) เก็บ snapshot + รหัส Log ที่คงที่ลงคิวถาวรก่อน (ยังไม่แตะ LOG_Changes) — เหตุการณ์ไม่หายแม้เขียน Log ล้มหรือรอ Lock ไม่ได้
+  var ev = { logId: newAuditEventId_(), timestamp: nowDate_(), user: currentUser_(), action: 'SHEET_EDIT', entity: sh.getName(), entityId: entityId, field: field,
+    oldValue: single ? clipAudit_(e.oldValue) : '(หลายช่อง)', newValue: single ? clipAudit_(e.value) : '(หลายช่อง)', reason: 'แก้ไขตรงในแท็บฐานข้อมูล', source: 'SHEET_EDIT' };
+  var queued = true;
+  try { queueAuditEvents_([ev]); } catch (qe) { queued = false; }
+  // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
+  var st = runLocked_(8000, function () {
+    if (!queued) { __logBuffer = [ev]; flushLog_(); } // คิวใช้ไม่ได้ → เขียนตรงแต่ยังอยู่ใต้ Lock
+    return drainAuditQueue_();
+  });
+  if (st.busy) {
+    e.source.toast(queued ? 'ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ — ประวัติการแก้ไขนี้เก็บไว้แล้ว และจะถูกบันทึกลง LOG_Changes อัตโนมัติเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
+      : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (เก็บลงคิวไม่ได้และระบบกำลังบันทึกของผู้ใช้อื่น) — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
+  } else if (st.error) {
+    e.source.toast(queued ? '⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (' + st.error + ') — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
+      : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (' + st.error + ') — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
   }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
@@ -172,6 +180,10 @@ function integrityReport_() {
   clearTableCache_();
   var data = loadData_(), m = buildModel_(data), issues = [];
   pendingRequests_().forEach(function (q) {
+    if (q.kind === 'audit') {
+      issues.push('ประวัติการแก้ไขตรงที่ยังรอบันทึก ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ') → รีเฟรชหรือบันทึกรายการใดก็ได้ ระบบจะเขียนลง LOG_Changes ให้');
+      return;
+    }
     issues.push('คำขอที่บันทึกค้าง ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ' · เริ่ม ' + q.startedAt + ') — ' +
       (q.lastError || 'ยังเขียนไม่ครบ') + ' → บันทึกรายการใดก็ได้หรือรีเฟรช ระบบจะทำต่อให้ครบ (ถ้าซ้ำหลายครั้งให้ตรวจแท็บ SYS_Requests)');
   });

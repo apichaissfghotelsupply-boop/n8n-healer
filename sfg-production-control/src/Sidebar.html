@@ -68,7 +68,21 @@ a.link{color:var(--blue);cursor:pointer;text-decoration:underline;font-size:12px
 <div class="actions" id="actions"></div>
 <script>
 var BOOT = <?!= boot ?>;
-var S = { ctx: null, mode: BOOT.mode || 'console', jobId: BOOT.jobId || '', job: null, rid: newRid(), busy: false, tab: '', lines: null, jf: null, from: '', loadSeq: 0, loading: false, formSeq: 0 };
+var S = { ctx: null, mode: BOOT.mode || 'console', jobId: BOOT.jobId || '', job: null, rid: newRid(), busy: false, tab: '', lines: null, jf: null, from: '', loadSeq: 0, loading: false, formSeq: 0, unsure: null, ridCtx: '' };
+
+/*
+ * รหัสคำขอ (Request ID) — v1.2.1
+ * - 1 ฟอร์ม/งาน = 1 รหัส · บันทึกสำเร็จแล้วจึงได้รหัสใหม่
+ * - ผล “ยังยืนยันไม่ได้” (บันทึกไม่ครบ/เน็ตหลุด) → จำรายการเดิมไว้ใน S.unsure (รหัส + ข้อมูลชุดเดิม)
+ *   ถ้าแก้ยอดแล้วกดบันทึก ยังใช้รหัสเดิม (ห้ามเปลี่ยนรหัสเอง) → เซิร์ฟเวอร์ตอบ conflict ถ้ารายการเดิมบันทึกไปแล้ว ไม่เกิด 10+20=30
+ * - ได้รหัสใหม่เฉพาะเมื่อผู้ใช้กด “บันทึกเป็นรายการใหม่” เอง หรือย้ายไปงาน/ฟอร์มอื่น (กลับมางานเดิมระหว่างยังไม่แน่นอน = ได้รหัสเดิมคืน)
+ */
+function syncRid() {
+  var key = S.mode + '|' + (S.jobId || '');
+  if (S.unsure && S.unsure.mode + '|' + S.unsure.jobId === key) S.rid = S.unsure.rid;
+  else if (S.ridCtx !== key) S.rid = newRid();
+  S.ridCtx = key;
+}
 if (BOOT.dialog) document.body.classList.add('wide');
 
 function newRid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
@@ -152,25 +166,38 @@ function refreshScreens() {
 
 function reloadContext() { return call('sfgGetContext', S.mode).then(function (c) { S.ctx = c; }); }
 
-function doSubmit(extra) {
+function doSubmit(extra, opts) {
+  opts = opts || {};
   if (S.busy) return;
   var needJob = !!JOB_MODES[S.mode] && S.mode !== 'console';
   if (needJob && !readyJob()) { showMsg('warn', 'กำลังโหลดข้อมูลงาน กรุณารอให้การ์ดงานแสดงก่อนบันทึก'); return; }
   var f = FORMS[S.mode], sub;
-  try { sub = f.submit(); } catch (e) { showMsg('err', e.message); return; }
-  if (!sub) return;
-  if (needJob) {
-    // งานที่จะบันทึกต้องเป็นงานเดียวกับที่แสดงบนการ์ด — ส่งไปให้เซิร์ฟเวอร์ตรวจซ้ำด้วย
-    sub.payload.jobId = S.job.id;
-    sub.payload.cardJobId = S.job.id;
+  if (opts.replay && S.unsure) {
+    // ลองรายการเดิมซ้ำ = ข้อมูลชุดเดิม + รหัสเดิม (ไม่ใช่ข้อมูลที่แก้บนฟอร์ม)
+    sub = { fn: S.unsure.fn, payload: JSON.parse(JSON.stringify(S.unsure.payload)) };
+  } else {
+    try { sub = f.submit(); } catch (e) { showMsg('err', e.message); return; }
+    if (!sub) return;
+    if (needJob) {
+      // งานที่จะบันทึกต้องเป็นงานเดียวกับที่แสดงบนการ์ด — ส่งไปให้เซิร์ฟเวอร์ตรวจซ้ำด้วย
+      sub.payload.jobId = S.job.id;
+      sub.payload.cardJobId = S.job.id;
+    }
+    sub.payload.requestId = S.rid;
+    if (extra) for (var k in extra) sub.payload[k] = extra[k];
   }
-  sub.payload.requestId = S.rid;
-  if (extra) for (var k in extra) sub.payload[k] = extra[k];
   setBusy(true);
   call(sub.fn, sub.payload).then(function (res) {
     setBusy(false);
     if (res.needConfirm) { showConfirm(res.message); return; }
-    if (!res.ok) { showMsg('err', res.message); return; }
+    var mine = S.unsure && S.unsure.rid === sub.payload.requestId; // ผลนี้เป็นของรายการที่ยังไม่แน่นอนหรือไม่
+    if (res.conflict) { if (mine) S.unsure = null; showConflict(res); return; }
+    if (!res.ok) {
+      if (res.uncertain) markUnsure(sub, res.message);
+      else showMsg('err', res.message);
+      return;
+    }
+    if (mine) S.unsure = null; // ผลของงานอื่นไม่ล้างสถานะรายการที่ยังไม่แน่นอน
     S.rid = newRid();
     showMsg(res.duplicate ? 'info' : 'ok', '✓ ' + res.message, res.warnings);
     if (res.refresh) refreshScreens();
@@ -178,7 +205,39 @@ function doSubmit(extra) {
       if (f.afterSave) f.afterSave(res);
       else if (S.jobId) loadJob(S.jobId, true);
     });
-  }).catch(function (e) { setBusy(false); showMsg('err', 'บันทึกไม่สำเร็จ: ' + (e.message || e)); });
+  }).catch(function (e) {
+    setBusy(false);
+    markUnsure(sub, 'ยังยืนยันผลไม่ได้: การเชื่อมต่อขัดข้อง (' + (e.message || e) + ') — คำขออาจถูกบันทึกไปแล้วหรือไม่ก็ได้');
+  });
+}
+
+/** ผลยังไม่แน่นอน: จำรายการเดิม แล้วให้เลือกลองรายการเดิมซ้ำ (ไม่สร้างรหัสใหม่เอง) */
+function markUnsure(sub, message) {
+  S.unsure = { rid: sub.payload.requestId, fn: sub.fn, payload: JSON.parse(JSON.stringify(sub.payload)), mode: S.mode, jobId: S.jobId || '', message: message };
+  S.rid = S.unsure.rid;
+  showUnsure();
+}
+function showUnsure() {
+  if (!S.unsure) return;
+  $('msg').innerHTML = '<div class="msg warn" id="unsureBox">' + esc(S.unsure.message) +
+    '<div class="hint" style="margin-top:6px">กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อให้ระบบตรวจ/ทำรายการเดิมให้ครบ (ไม่เกิดรายการซ้ำ) · ถ้าแก้ตัวเลขแล้วกดบันทึก ระบบจะตรวจกับรายการเดิมก่อน และไม่บันทึกยอดที่แก้ถ้ารายการเดิมบันทึกไปแล้ว</div>' +
+    '<div style="margin-top:8px"><button class="btn warn" id="unsureRetry">ลองบันทึกรายการเดิมซ้ำ</button> <button class="btn sec" id="unsureReload">โหลดข้อมูลล่าสุด</button></div></div>';
+  $('unsureRetry').onclick = function () { doSubmit(null, { replay: true }); };
+  $('unsureReload').onclick = function () { reloadContext().then(function () { if (S.jobId) loadJob(S.jobId, true); showUnsure(); }); };
+}
+/** รหัสเดิมถูกใช้กับข้อมูลอื่นแล้ว: แสดงรายการที่บันทึกไว้ ข้อมูลที่แก้ยังไม่ถูกบันทึก — ได้รหัสใหม่เฉพาะเมื่อผู้ใช้ยืนยันเอง */
+function showConflict(res) {
+  var prev = res.previous && res.previous.message ? '<div class="hint" style="margin-top:6px">รายการที่บันทึกไว้แล้ว: ' + esc(res.previous.message) + '</div>' : '';
+  $('msg').innerHTML = '<div class="msg err" id="conflictBox">' + esc(res.message) + prev +
+    '<div style="margin-top:8px"><button class="btn sec" id="conflictReload">โหลดยอดล่าสุด</button> <button class="btn warn" id="conflictNew">บันทึกเป็นรายการใหม่</button></div>' +
+    '<div id="conflictAsk"></div></div>';
+  $('conflictReload').onclick = function () { reloadContext().then(function () { if (S.jobId) loadJob(S.jobId, true); }); };
+  $('conflictNew').onclick = function () {
+    $('conflictAsk').innerHTML = '<div class="hint" style="margin-top:8px">ยืนยัน: บันทึกข้อมูลบนฟอร์มตอนนี้เป็น<b>รายการใหม่เพิ่ม</b>จากรายการเดิมที่บันทึกไว้แล้ว (ไม่ใช่แก้รายการเดิม)</div>' +
+      '<div style="margin-top:6px"><button class="btn warn" id="conflictNewOk">ยืนยันบันทึกเป็นรายการใหม่</button> <button class="btn sec" id="conflictNewNo">ไม่บันทึก</button></div>';
+    $('conflictNewOk').onclick = function () { S.unsure = null; S.rid = newRid(); doSubmit(); };
+    $('conflictNewNo').onclick = function () { $('conflictAsk').innerHTML = ''; };
+  };
 }
 
 function showConfirm(message) {
@@ -230,9 +289,9 @@ function bindPicker() {
  */
 function loadJob(id, keepMsg) {
   if (id !== S.jobId || !keepMsg) { S.inst = null; if (!keepMsg) S.tab = ''; }
-  if (id !== S.jobId) S.rid = newRid(); // เปลี่ยนงาน = คำขอใหม่ (รหัสคำขอเดิมใช้ลองบันทึกซ้ำได้เฉพาะงานเดิม)
   var seq = ++S.loadSeq;
   S.jobId = id; S.job = null; S.loading = true;
+  syncRid(); // เปลี่ยนงาน = รหัสใหม่ · กลับมางานที่ผลยังไม่แน่นอน = รหัสเดิม
   syncSubmit();
   if (!keepMsg) $('msg').innerHTML = '';
   $('jobcard').innerHTML = '<div class="muted"><span class="spinner"></span> กำลังโหลดงาน ' + esc(id) + '…</div>';
@@ -294,7 +353,7 @@ function render() {
   if (JOB_MODES[S.mode]) h += pickerHtml(JOB_MODES[S.mode]);
   h += '<div id="form"></div>';
   $('app').innerHTML = h;
-  if ($('back')) $('back').onclick = function () { S.mode = 'console'; S.from = ''; S.tab = ''; S.rid = newRid(); render(); };
+  if ($('back')) $('back').onclick = function () { S.mode = 'console'; S.from = ''; S.tab = ''; syncRid(); render(); };
   var label = f.submitLabel || 'บันทึก';
   $('actions').innerHTML = (f.noSubmit ? '' : '<button class="btn" id="submitBtn" data-label="' + esc(label) + '">' + esc(label) + '</button>') +
     '<span class="grow" id="status"></span>' + (BOOT.dialog ? '<button class="btn sec" onclick="google.script.host.close()">ปิด</button>' : '');
@@ -310,6 +369,8 @@ function renderForm() {
   $('form').innerHTML = f.html();
   if (f.bind) f.bind();
   syncSubmit();
+  // กลับมาที่รายการที่ผลยังไม่แน่นอน → แสดงเตือนและปุ่มลองรายการเดิมซ้ำอีกครั้ง
+  if (S.unsure && S.unsure.mode === S.mode && S.unsure.jobId === (S.jobId || '') && !$('unsureBox')) showUnsure();
 }
 
 var FORMS = {};
@@ -340,7 +401,7 @@ FORMS.console = {
   },
   bind: function () {
     Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
-      b.onclick = function () { S.from = 'console'; S.mode = b.getAttribute('data-go'); S.tab = ''; S.rid = newRid(); render(); };
+      b.onclick = function () { S.from = 'console'; S.mode = b.getAttribute('data-go'); S.tab = ''; syncRid(); render(); };
     });
   }
 };

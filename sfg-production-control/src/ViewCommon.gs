@@ -276,6 +276,9 @@ function refreshAll_() {
       var rec = recoverPendingRequests_();
       if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
     } catch (e) { note = ' · ⚠ ' + e.message; }
+    var aud = drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
+    if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
+    else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว)';
     clearTableCache_();
     var m = buildModel_(loadData_());
     updateOptions_(m);

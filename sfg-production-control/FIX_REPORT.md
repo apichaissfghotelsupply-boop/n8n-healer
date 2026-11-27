@@ -1,253 +1,292 @@
-# FIX REPORT — SFG Production Planning & Control v1.2.0
+# FIX REPORT — SFG Production Planning & Control v1.2.1
 
-> แก้ตามรายงานตรวจรอบที่ 2 (ผู้ตรวจทดสอบ v1.1.0 = commit `f3b3b2a`) · สร้างจากผลรันจริงด้วย `node tools/fix-report.js`
-> หลังแก้รันเมื่อ 2026-11-26T07:06:24.443Z · ก่อนแก้ (v1.1.0) รันเมื่อ 2026-11-26T07:03:32.118Z
+> แก้ต่อจาก v1.2.0 ตาม **ชุดตรวจจริงรอบที่ 3** ของผู้ตรวจ · สร้างจากผลรันจริงในรอบนี้ด้วย `node tools/fix-report.js` (รายงานรอบก่อน: [evidence/history/v1.2.0/](evidence/history/v1.2.0/))
+>
+> - **ชุดตรวจที่ใช้:** `sfg-production-v1.2-review-20261127.zip` · SHA256 `2c139a41815bf78dc19a71af20c451664d3cdb63f4eded22475cfe626f18dfea` · แตกใหม่จาก ZIP ทุกครั้งก่อนรัน (ไม่แก้ไฟล์ใดของชุดตรวจ — รายการ SHA256 ของไฟล์ชุดตรวจอยู่ที่ `evidence/review-kit-run/kit-files.sha256`)
+> - **path ที่รัน:** `/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final/kit-after/sfg-production-v1.2-review-20261127/run-review.js`
+> - **โค้ดฐาน (ก่อนแก้):** `sfg-production-control-v1.2.0-review.zip` · SHA256 `644eaf42b920352050da4f6ee633aca83980df2a323448c650049a45c0fc9bb9` (= commit `51735f5`)
+> - **รันเมื่อ:** หลังแก้ 2026-11-27T04:48:10.050Z · ก่อนแก้ 2026-11-27T04:48:14.253Z · Node.js v22.23.5
+> - ผลดิบ: `evidence/review-kit-run/after-v1.2.1/` และ `before-v1.2.0/` (latest-review-results.json + stdout + exit code + SHA256 ของโค้ดที่ถูกทดสอบ)
 
-## ⚠ สถานะชุดตรวจต้นฉบับของผู้ตรวจ — NOT RUN
+## 0. สรุป
 
-ไฟล์ `sfg-production-v1.1-review-20261126.zip` (README.md / REVIEW_V1_1_TH.md / CLAUDE_FIX_V1_2_PROMPT_TH.md / run-review.js / checks/) **ไม่ได้มาถึงเซสชันพัฒนา**
-(ลิงก์ที่ส่งมาเป็นคลังไฟล์ของ chatgpt.com ซึ่งต้องล็อกอิน · ค้นในเครื่องและใน Google Drive แล้วไม่พบ) จึง **ไม่ได้อ่านรายงานฉบับเต็มและไม่ได้รัน `run-review.js`**
+| รายการ | ก่อนแก้ (v1.2.0) | หลังแก้ (v1.2.1) |
+|---|---|---|
+| **ชุดตรวจจริง `run-review.js`** (exit code) | ❌ exit 1 | ✅ exit 0 |
+| ชุดทดสอบของโครงการ src + dist (`node tests/run-all.js`) | — | ✅ exit 0 · รวม: PASS 12 · FAIL 0 · ERROR 0 · NOT RUN 0 |
+| ชุดเพิ่มของ Claude รอบ 3 (`run-regressions-r3.js`) | ❌ 1 ผ่าน · 11 ไม่ผ่าน (จุดตรวจ 13/33) | ✅ 12 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 36/36) |
+| dist/ ตรงกับ src/ (`node tools/build.js --check`) | — | ✅ ตรงทั้ง 3 ไฟล์ |
+| ฟอร์มใน Chromium (Playwright) | — | รันได้ในเซสชันนี้ (ดูข้อ 6) — **ชุดตรวจของผู้ตรวจไม่รวม Chromium** (`chromiumIncluded: false`) |
+| **Google Sheets จริง** | ⏭ NOT RUN | ⏭ **NOT RUN** — เซสชันพัฒนาไม่มีสิทธิ์ Google Sheets / Apps Script API (`liveGoogleSheetsTested: false`) |
 
-- ผลทั้งหมดในรายงานนี้มาจาก `tests/run-regressions-r2.js` ที่เขียนจาก **คำอธิบายสถานการณ์ในข้อความของผู้ตรวจ** — ไม่ใช่ชุดตรวจต้นฉบับ และไม่ใช้แทนการรันชุดตรวจต้นฉบับ
-- รหัส V11-01 … V11-08 / RISK1 ในรายงานนี้ตั้งตามลำดับหัวข้อในข้อความ (ตาราง “ปัญหาเดิมที่ยังค้าง 5 ข้อ” แล้วตามด้วย “ตรวจต่อพบอีก 3 กลุ่ม”) — **อาจไม่ตรงกับรหัสในชุดตรวจ** ให้เทียบด้วยคำอธิบาย
-- เมื่อได้รับไฟล์ชุดตรวจ จะรัน `node <review-kit>/run-review.js .` กับ v1.2.0 และรายงานผลตามจริง (รวมกรณีที่ยังไม่ผ่าน)
+## 1. ชุดตรวจจริงของผู้ตรวจ — ก่อน → หลัง (รันใหม่ทั้งคู่ในรอบนี้ ด้วยชุดตรวจเดียวกัน)
 
-## 1. สรุปผลก่อน–หลังแก้ (รันใหม่ทั้งหมดในรอบนี้)
+| ชุดย่อย | ก่อนแก้ v1.2.0 | หลังแก้ v1.2.1 |
+|---|---|---|
+| `original-quantity` | ✅ PASS · 7/7 ผ่าน | ✅ PASS · 7/7 ผ่าน |
+| `original-runtime` | ✅ PASS · DEFECT ไม่เกิดซ้ำ 6/6 · RISK เกิด 0/1 | ✅ PASS · DEFECT ไม่เกิดซ้ำ 6/6 · RISK เกิด 0/1 |
+| `original-schedule` | ✅ PASS · 10/10 ผ่าน | ✅ PASS · 10/10 ผ่าน |
+| `v11-followup-quantity` | ✅ PASS · 5/5 ผ่าน | ✅ PASS · 5/5 ผ่าน |
+| `v11-commit-failure` | ✅ PASS · 4/4 ผ่าน | ✅ PASS · 4/4 ผ่าน |
+| `v11-overlap-break` | ✅ PASS · defect = false | ✅ PASS · defect = false |
+| `v12-journal` | ❌ FAIL · 7/10 ผ่าน (B1, B2, B3 ไม่ผ่าน) | ✅ PASS · 10/10 ผ่าน (ไม่มีข้อไม่ผ่าน) |
+| `v12-manual-audit` | ❌ FAIL · CONTROL ผ่าน 2/2 · RISK เกิด 1/1 · DEFECT เกิด 1/1 | ✅ PASS · CONTROL ผ่าน 2/2 · RISK เกิด 0/1 · DEFECT เกิด 0/1 |
+| `v12-audit-interleaving` | ❌ FAIL · จุดตรวจ 7/8 · injected = true · injectedWhileOwnedByA = true | ✅ PASS · จุดตรวจ 8/8 · injected = true · injectedWhileOwnedByA = true |
+| `v12-readiness-controls` | ✅ PASS · 3/3 ผ่าน | ✅ PASS · 3/3 ผ่าน |
 
-| ชุดทดสอบ | ก่อนแก้ v1.1.0 | หลังแก้ src/ (v1.2.0) | หลังแก้ dist/ (ไฟล์ติดตั้ง) |
+ชุดเดิมของผู้ตรวจ (quantity / runtime / schedule / follow-up v1.1 / readiness) **ผ่านทั้งก่อนและหลังแก้** — รอบนี้ไม่ได้แตะส่วนจำนวน/QC/ตาราง ตามขอบเขตที่กำหนด
+
+### 1.1 `v12-journal` รายกรณี
+| กรณี | ก่อนแก้ | หลังแก้ |
+|---|---|---|
+| **C1** durable identical CREATE_ORDER retry survives cache eviction | ✅ PASS | ✅ PASS |
+| **C2** after-write failure of SEND append recovers job state without duplicate quantity | ✅ PASS | ✅ PASS |
+| **C3** after-write failure of Change Log leaves one order and one audit row on retry | ✅ PASS | ✅ PASS |
+| **C4** failed DONE acknowledgement can be replayed after cache eviction | ✅ PASS | ✅ PASS |
+| **C5** journal append acknowledgement lost after persistence is safely replayed before an unrelated save | ✅ PASS | ✅ PASS |
+| **C6** incomplete multipart initial journal is aborted before business writes, then retry succeeds | ✅ PASS | ✅ PASS |
+| **C7** multipart order recovers after whole line append persisted then threw | ✅ PASS | ✅ PASS |
+| **B1** same request ID with changed CREATE_ORDER payload must not falsely confirm old customer and quantity | ❌ FAIL | ✅ PASS |
+| **B2** pending SEND 10 followed by edited retry SEND 20 must not silently acknowledge 20 while saving 10 | ❌ FAIL | ✅ PASS |
+| **B3** changed target for a reused request ID must not create an unstable identity that duplicates on retry | ❌ FAIL | ✅ PASS |
+
+### 1.2 `v12-manual-audit` (lock-audit.js) รายกรณี
+| กรณี | ประเภท | ก่อนแก้ | หลังแก้ |
 |---|---|---|---|
-| **ชุดตรวจต้นฉบับของผู้ตรวจ** (`run-review.js`) | ⏭ **NOT RUN** (ไม่ได้รับไฟล์) | ⏭ **NOT RUN** | ⏭ **NOT RUN** |
-| ทำซ้ำปัญหารอบ 2 (`run-regressions-r2.js`, เขียนจากคำอธิบาย) | 1 ผ่าน / 17 ไม่ผ่าน (จุดตรวจ 36/77) | 18 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 83/83) | 18 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 83/83) |
-| ทำซ้ำปัญหารอบ 1 (`run-regressions.js`) | 16 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 78/78) | 16 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 78/78) | 16 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 78/78) |
-| ชุดเดิม 28 กรณี (`run-tests.js`) | 27 ผ่าน / 0 ไม่ผ่าน / 1 ไม่ได้รัน (จุดตรวจ 208/208) | 27 ผ่าน / 0 ไม่ผ่าน / 1 ไม่ได้รัน (จุดตรวจ 208/208) | 27 ผ่าน / 0 ไม่ผ่าน / 1 ไม่ได้รัน (จุดตรวจ 208/208) |
-| ฟอร์มในเบราว์เซอร์ Chromium (`run-ui-tests.js`) | 3 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 14/14) | 3 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 14/14) | 3 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 14/14) |
-| **Google Sheets จริง** | ⏭ NOT RUN | ⏭ **NOT RUN** (ไม่มีสิทธิ์ Google Sheets / Apps Script API ในเซสชันนี้) | ⏭ NOT RUN |
+| `LOCK_CONTROL_REFRESH` | CONTROL | ✅ pass | ✅ pass |
+| `LOCK_CONTROL_MANUAL_EDIT` | CONTROL | ✅ pass · Log +1 | ✅ pass · Log +1 |
+| `LOCK_TIMEOUT_UNGUARDED_APPEND` | RISK | ❌ เกิดความเสี่ยง · Log +1 · เขียน: LOG_Changes.appendRow (**นอก Lock**) | ✅ ไม่เกิด · Log +0 · เขียน: ไม่มี |
+| `MANUAL_AUDIT_WRITE_FAILURE_LOST` | DEFECT | ❌ DEFECT · Log +0 · คิวค้าง 0 · แจ้งเตือน ไม่มี | ✅ ไม่เกิด DEFECT · Log +0 · คิวค้าง 1 · แจ้งเตือน มี |
 
-- ชุด Chromium **รันได้จริงในเซสชันนี้** (มี Playwright + Chromium) — ผู้ตรวจแจ้งว่าในสภาพแวดล้อมของผู้ตรวจยังรันไม่ได้ ผลข้างบนจึงยืนยันได้เฉพาะในสภาพแวดล้อมนี้
-- ชุดรอบ 1 / ชุดเดิม / Chromium ผ่านบน v1.1.0 อยู่แล้ว — แสดงไว้เพื่อยืนยันว่ารอบนี้ไม่ทำให้สิ่งที่ผ่านแล้วกลับมาเสีย และตัวจำลองที่เพิ่มความสามารถไม่ได้เปลี่ยนผลของชุดเดิม
-- “ก่อนแก้” ของ K1 ผ่าน เพราะเป็นพฤติกรรมที่ผู้ตรวจยืนยันว่าถูกต้องและต้องคงไว้ (ข้อ 4 ของรายงาน) · ตัวเลขรวม “ก่อนแก้” ของชุดรอบ 2 นับ K3/K4 เป็นไม่ผ่านตามที่รันจริง แม้สองกรณีนี้ตรวจแท็บใหม่ SYS_Requests ที่ v1.1.0 ยังไม่มี (ในตารางข้อ 2 จึงระบุว่าวัดไม่ได้/ไม่เกี่ยว)
+ข้อความที่ผู้ใช้เห็นหลังแก้ (กรณีเขียน Log ล้ม — มีข้อความ fault ที่ชุดตรวจ inject จริง): “⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (Mock: injected write failure (LOG_Changes.setValues)) — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป”
 
-## 2. ผลรายประเด็น (ก่อน → หลัง)
+### 1.3 `v12-audit-interleaving` รายจุดตรวจ
+| จุดตรวจ | ก่อนแก้ | หลังแก้ |
+|---|---|---|
+| A form operation succeeds | ✅ true | ✅ true |
+| Safe refresh/drain succeeds | ✅ true | ✅ true |
+| Manual SHEET_EDIT audit event is present exactly once after safe drain | ❌ 0 (คาดหวัง 1) | ✅ 1 |
+| Form A UPDATE_ORDER audit event is retained exactly once | ✅ 1 | ✅ 1 |
+| Manual data edit is retained | ✅ "Manual edit B: must remain audited exactly once" | ✅ "Manual edit B: must remain audited exactly once" |
+| Form A data edit is retained | ✅ "Form A remark: must remain audited exactly once" | ✅ "Form A remark: must remain audited exactly once" |
+| B acquires the shared document lock for post-A drain | ✅ true | ✅ true |
+| Shared document lock is released at end | ✅ null | ✅ null |
 
-| รหัส | ระดับ | ประเด็น | ก่อนแก้ (v1.1.0) | หลังแก้ (src) | หลังแก้ (dist) |
-|---|---|---|---|---|---|
-| V11-01 | P1 | VOID แล้วผลผลิตรายงานตัดติดลบ (A = −50, B = 50 ระบบยอมรับเพราะยอดรวมล็อตเป็น 0) | ❌ ไม่ผ่าน — พลาด 3 จาก 3 จุดตรวจ | ✅ ผ่าน (3 จุดตรวจ) | ✅ ผ่าน (3 จุดตรวจ) |
-| V11-02 | P1 | เริ่มเย็บทั้งที่ยังไม่มีชิ้นงาน (พร้อม 0 · ส่ง 0 → กำลังทำ + เวลาเริ่มจริง) | ❌ ไม่ผ่าน — พลาด 5 จาก 5 จุดตรวจ | ✅ ผ่าน (5 จุดตรวจ) | ✅ ผ่าน (5 จุดตรวจ) |
-| V11-03 | P1 | คำขอเดิมสร้างใบสั่งผลิตซ้ำได้เมื่อ cache กันซ้ำหาย | ❌ ไม่ผ่าน — พลาด 3 จาก 4 จุดตรวจ | ✅ ผ่าน (4 จุดตรวจ) | ✅ ผ่าน (4 จุดตรวจ) |
-| V11-04 | P2 | รัน Setup ซ้ำแล้วลดระดับการป้องกันชีต (ห้ามแก้ → แค่เตือน) | ❌ ไม่ผ่าน — พลาด 1 จาก 1 จุดตรวจ | ✅ ผ่าน (1 จุดตรวจ) | ✅ ผ่าน (1 จุดตรวจ) |
-| V11-05 | P3 | หาเวลาว่างไม่เจอในขอบเขต 120 วัน แต่เสนอเวลาจบในวันลาพร้อมแจ้งสำเร็จ | ❌ ไม่ผ่าน — พลาด 2 จาก 3 จุดตรวจ | ✅ ผ่าน (3 จุดตรวจ) | ✅ ผ่าน (3 จุดตรวจ) |
-| V11-06a | P1 | บันทึกล้มกลางทาง: ส่งเย็บ 10 สำเร็จ แต่เขียนสถานะงานล้มเหลว · ส่งซ้ำแล้วไม่ซ่อมสถานะ | ❌ ไม่ผ่าน — พลาด 3 จาก 7 จุดตรวจ | ✅ ผ่าน (7 จุดตรวจ) | ✅ ผ่าน (7 จุดตรวจ) |
-| V11-06b | P1 | บันทึกล้มกลางทาง: เปลี่ยนแผนรับคืน ลบแผนเดิมแล้วเขียนแผนใหม่ล้มเหลว → แผนเดิมหาย | ❌ ไม่ผ่าน — พลาด 1 จาก 4 จุดตรวจ | ✅ ผ่าน (4 จุดตรวจ) | ✅ ผ่าน (4 จุดตรวจ) |
-| V11-06c | P1 | บันทึกล้มกลางทาง: สร้าง PDN สำเร็จแต่เขียน Change Log ล้มเหลว · ส่งซ้ำได้อีกใบ | ❌ ไม่ผ่าน — พลาด 4 จาก 6 จุดตรวจ | ✅ ผ่าน (6 จุดตรวจ) | ✅ ผ่าน (6 จุดตรวจ) |
-| V11-06d | P1 | (ตรวจเพิ่ม) คำขอที่ค้างต้องถูกทำให้ครบก่อนคำสั่งถัดไปของผู้ใช้อื่น | ❌ ไม่ผ่าน — พลาด 1 จาก 5 จุดตรวจ | ✅ ผ่าน (5 จุดตรวจ) | ✅ ผ่าน (5 จุดตรวจ) |
-| V11-07 | P1 | ยกเลิกใบสั่งผลิตแล้ว ฟอร์มเก่ายังสร้างและเริ่มงานใหม่ได้ | ❌ ไม่ผ่าน — พลาด 5 จาก 6 จุดตรวจ | ✅ ผ่าน (6 จุดตรวจ) | ✅ ผ่าน (6 จุดตรวจ) |
-| V11-08 | P2 | งานสองงานของคนเดียวกันซ้อนกัน 11:30–14:15 → ช่องพัก 12:00 แสดงสีแดง “งานซ้อน” | ❌ ไม่ผ่าน — พลาด 2 จาก 4 จุดตรวจ | ✅ ผ่าน (4 จุดตรวจ) | ✅ ผ่าน (4 จุดตรวจ) |
-| RISK1 | P1 | รีเฟรชเขียนข้อมูลร่วมโดยไม่ล็อกครบทุกเส้นทาง (ตรวจว่าทุกการเขียนอยู่ใต้ Lock) | ❌ ไม่ผ่าน — พลาด 4 จาก 6 จุดตรวจ | ✅ ผ่าน (6 จุดตรวจ) | ✅ ผ่าน (6 จุดตรวจ) |
-| RISK1b | P1 | (ตรวจเพิ่ม) ขณะผู้ใช้อื่นถือ Lock: บันทึกถูกปฏิเสธโดยไม่เขียนอะไร · Change Log ไม่หาย | ❌ ไม่ผ่าน — พลาด 1 จาก 5 จุดตรวจ | ✅ ผ่าน (5 จุดตรวจ) | ✅ ผ่าน (5 จุดตรวจ) |
-| K1 | P2 | (คงพฤติกรรม) ส่ง 100 เย็บ 60 คืน 40 → ปรับยอดส่ง −40 → ส่งอีกช่าง 40 → ผ่านรวม 100 | ✅ ผ่าน (3 จุดตรวจ) | ✅ ผ่าน (3 จุดตรวจ) | ✅ ผ่าน (3 จุดตรวจ) |
-| K2 | P2 | (ตรวจเพิ่ม) แก้ปฏิทินมาตรฐาน ล้มกลางทางแล้วปฏิทินไม่ว่าง ลองใหม่ได้ครบ | ❌ ไม่ผ่าน — พลาด 1 จาก 6 จุดตรวจ | ✅ ผ่าน (6 จุดตรวจ) | ✅ ผ่าน (6 จุดตรวจ) |
-| K3 | P2 | (ตรวจเพิ่ม) คำขอใหญ่เกิน 1 เซลล์ (PDN 120 รายการ) ล้มกลางทางแล้วลองใหม่ครบไม่ซ้ำ | — วัดไม่ได้ (กรณีนี้ตรวจแท็บ SYS_Requests ซึ่งยังไม่มีใน v1.1.0 จึงหยุดก่อนถึงจุดตรวจหลัก) | ✅ ผ่าน (7 จุดตรวจ) | ✅ ผ่าน (7 จุดตรวจ) |
-| K4 | P2 | (ตรวจเพิ่ม) วางโค้ด v1.2 แล้วยังไม่รัน Setup — บันทึกได้ ระบบสร้าง SYS_Requests เอง | — ไม่เกี่ยว (SYS_Requests เป็นแท็บใหม่ของ v1.2) | ✅ ผ่าน (4 จุดตรวจ) | ✅ ผ่าน (4 จุดตรวจ) |
-| DOC1 | P3 | คู่มือ: ปรับยอดส่งติดลบใช้เฉพาะของที่คืนจริง/แก้บันทึกที่มีหลักฐาน · ของที่หายห้ามใช้ | ❌ ไม่ผ่าน — พลาด 4 จาก 4 จุดตรวจ | ✅ ผ่าน (4 จุดตรวจ) | ✅ ผ่าน (4 จุดตรวจ) |
+ยืนยันว่า interleaving ถูก inject จริง (หลังแก้): `injected = true` · `injectedWhileOwnedByA = true` · ลำดับ Lock: A tryLock ได้ → B tryLock ไม่ได้ (A ถือ) → A releaseLock → B tryLock ได้ → B releaseLock
 
-## 3. สาเหตุและวิธีแก้
+คำตอบของการรีเฟรชฝั่ง B หลัง A ปล่อย Lock: “อัปเดตล่าสุด 27/11/69 10:00 น. · บันทึกประวัติการแก้ไขตรงที่ค้าง 1 รายการ”
 
-### V11-01 ยอดราย Job ติดลบหลัง VOID
-- **สาเหตุ:** `assertConsistent_` ตรวจยอดตัดรวมของล็อต (≥ ยอดส่งเย็บ) และยอดของงานเย็บ แต่ไม่ตรวจยอดของ **งานตัด/QC แต่ละงาน** — A −50 กับ B +50 รวมได้ 0 จึงผ่าน
-- **แก้:** ตรวจทุกงานตัด/QC ในล็อตหลังจำลองผล: ยอดทำได้ ยอดเสีย และผลตรวจ QC ของงานนั้นต้องไม่ติดลบ — ใช้กับทุกคำสั่งที่เปลี่ยนยอด (บันทึกผล ปรับยอด VOID)
+## 2. กลุ่ม 1 — Request ID + payload binding
 
-### V11-02 เริ่มเย็บโดยไม่มีชิ้นงาน
-- **สาเหตุ:** `sfgStartJob` แค่เตือนเมื่อชิ้นงานพร้อม = 0 แล้วเปลี่ยนสถานะ + บันทึกเวลาเริ่มจริงต่อ
-- **แก้:** งานเย็บเริ่มได้เมื่อ **เคยส่งชิ้นงานแล้ว** หรือ **ส่งพร้อมเริ่ม** (จำนวน > 0 และไม่เกินชิ้นงานพร้อม) — ไม่เช่นนั้นปฏิเสธพร้อมบอกจำนวนที่พร้อม · ฟอร์มเริ่มงานแจ้งล่วงหน้าเมื่อยังไม่มีชิ้นงาน
+| ข้อกำหนดของผู้ตรวจ | สิ่งที่ทำ | หลักฐาน |
+|---|---|---|
+| เก็บ fingerprint ของข้อมูลธุรกิจทั้ง journal และ cache · normalize อย่างมีเหตุผล · ไม่เอา metadata มาทำให้คำขอเดิมต่างกัน | `requestFingerprint_(action, payload)` = `v1:` + SHA-256 (`Utilities.computeDigest`) ของ `{action, data}` — data = ข้อมูลทุกฟิลด์ของคำสั่ง (type / target / qty / customer / date / lines …) หลัง `canonical_()`: เรียงชื่อฟิลด์ · trim ข้อความ · ข้อความตัวเลขล้วน (ไม่มีศูนย์นำหน้า) = ตัวเลข · ค่าว่าง/false/ไม่มีฟิลด์ = เท่ากัน · ลำดับใน array มีความหมาย · **ไม่นับ** `requestId` และ `cardJobId` · เก็บใน `SYS_Requests.Fingerprint` (คอลัมน์ใหม่) และใน cache `{a, t, fp, r}` | R3-N1 (สลับลำดับ/ตัวเลขเป็นข้อความ/ช่องว่าง/cardJobId → ได้ผลเดิม) · R3-N2 (วันที่ต่าง 30 นาที → conflict) · R3-L3 (มี fingerprint `v1:<64 hex>` ใน Journal) |
+| Request ID เดิมที่ payload เปลี่ยนต้องตอบ conflict ชัดเจน ไม่คืน success ของรายการเก่า | `runAction_`: พบรหัสเดิม → `requestMatch_` → ตรงกันและ DONE = ผลเดิม (duplicate) · ไม่ตรง = `conflictResult_` → `ok:false, conflict:true` + `previous` (ผลของรายการที่บันทึกไว้) + ข้อความ “ไม่บันทึก: … ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก” · ไม่มีการเขียนใด ๆ | ชุดตรวจ **B1** ✅ · R3-N2 |
+| ลบแนวทางเติม suffix สุ่มเมื่อ action/target ไม่ตรง | ลบ `rid = rid + '#' + shortUid_()` ออก — รหัสเดิมกับรายการใหม่ถูกปฏิเสธทุกครั้ง (คำตอบคงที่ ส่งซ้ำกี่ครั้งก็ conflict เหมือนเดิม ไม่เกิด identity ใหม่) | ชุดตรวจ **B3** ✅ (ยอดส่งคงที่ ไม่เพิ่มเมื่อส่งซ้ำ) |
+| คำขอเก่าค้าง → recover ตามเดิม แต่แสดงผลเดิมและแจ้งว่าข้อมูลที่ผู้ใช้แก้ยังไม่ถูกบันทึก | recovery ทำงานก่อนทุกคำสั่งเหมือนเดิม → ถ้าคำขอที่ส่งมาเป็นรหัสเดียวกับที่เพิ่ง recover แต่ข้อมูลต่าง → conflict ที่มีผลของรายการเดิม + “(ระบบเพิ่งทำรายการเดิมที่ค้างอยู่ให้ครบ)” + `recoveredPrevious: true` | ชุดตรวจ **B2** ✅ (SEND 10 ถูก recover · SEND 20 ที่แก้ได้ conflict · ยอดส่งจริง 10) |
+| Sidebar แยก retry รายการเดิมออกจากการแก้ยอด/รายการใหม่ · ห้ามเปลี่ยน Request ID อัตโนมัติ (10+20=30) | ผลไม่แน่นอน (`uncertain` หรือการเชื่อมต่อหลุด) → ฟอร์มจำ `{rid, fn, payload}` ของรายการเดิม (`S.unsure`) · `syncRid()` คงรหัสเดิมสำหรับงาน/โหมดเดิม · ปุ่ม **ลองบันทึกรายการเดิมซ้ำ** ส่งข้อมูลเดิมด้วยรหัสเดิม · ถ้าผู้ใช้แก้ยอดแล้วกดบันทึก ยังใช้ **รหัสเดิม** → เซิร์ฟเวอร์ตอบ conflict (ไม่บันทึกยอดที่แก้) · ได้รหัสใหม่เฉพาะเมื่อกด **บันทึกเป็นรายการใหม่** แล้ว **ยืนยัน** · บันทึกสำเร็จของงานอื่นไม่ล้างสถานะไม่แน่นอนของรายการเดิม | Chromium `run-ui-tests-r3.js` U1–U3 (ดูข้อ 6) |
+| migration / legacy policy ของ journal/cache ที่ไม่มี fingerprint | ไม่ถือว่าตรงกันโดยไม่มีหลักฐาน: แถว Journal หรือ cache ที่ไม่มี fingerprint และรหัสที่พบเฉพาะใน DB_SewingTx/DB_OutputLog (ก่อนมี Journal) → `conflict, legacy:true` (ไม่บันทึก ไม่ตอบสำเร็จ) · cache ที่ไม่มี fp ไม่ถูกเชื่อ (อ่าน Journal แทน) · หัว ABORTED ไม่นับ · ABANDONED → ไม่ทำซ้ำ พร้อมข้อความบอกสถานะจริง · แท็บ SYS_Requests เดิมได้คอลัมน์ Fingerprint อัตโนมัติ (SCHEMA_VERSION 4) | R3-L1, R3-L2, R3-L3, R3-L4 |
+| journal อาจถูกเขียนแล้วแต่ acknowledgement ล้ม → บอกว่ายังยืนยันผลไม่ได้ พร้อมทางดูผลเดิม ห้ามยืนยันว่าไม่มีผล | `commitRequest_` → `journalWriteOutcome_(rid)` อ่าน Journal ซ้ำ: พบคำขอค้าง = “ยังยืนยันผลไม่ได้: ระบบบันทึกคำขอนี้ไว้แล้ว … จะทำต่อให้ครบ” · ไม่ครบ = “บันทึกคำขอได้ไม่ครบ … ระบบจะยกเลิกเอง” · ไม่พบ/ตรวจไม่ได้ = “ยังไม่อาจยืนยันได้ว่าไม่มีผลเลย” — ทุกกรณีตอบ `uncertain:true, requestId` และบอกให้กด “ลองบันทึกรายการเดิมซ้ำ” · เลิกใช้ข้อความ “ยังไม่มีข้อมูลใดถูกบันทึก” ในกรณีนี้ | ชุดตรวจ **C5** ✅ · R3-M1 |
+| B1/B2/B3 ต้องผ่าน และรักษา controls ทั้ง 7 | ดูข้อ 1.1 | C1–C7 ✅ · B1–B3 ✅ |
 
-### V11-03 / V11-06a–d บันทึกล้มกลางทาง และการกันซ้ำที่พึ่ง cache
-- **สาเหตุ:** Unit of Work ของ v1.1 เก็บงานเขียนเป็นคิวของฟังก์ชันแล้วเขียนทีละรายการ — ถ้ารายการที่ 2 ล้มเหลว รายการที่ 1 ถูกเขียนไปแล้วและย้อนไม่ได้ · การกันซ้ำดูจาก cache (ถูกลบก่อนเวลาได้) และรหัสคำขอใน DB_SewingTx/OutputLog (ไม่มีในใบสั่งผลิต) · คำขอซ้ำที่พบรหัสใน DB_SewingTx ตอบว่า “บันทึกแล้ว” โดยไม่ตรวจว่าส่วนอื่นเขียนครบหรือไม่
-- **แก้ — Request Journal (`src/Journal.gs`, แท็บใหม่ `SYS_Requests`):**
-  1. Unit of Work เก็บงานเขียนเป็น **ข้อมูล** ที่อ้างแถวด้วยรหัส (append / update เฉพาะฟิลด์ที่เปลี่ยน / delete / เพิ่มรายการ) ไม่ใช่ฟังก์ชันหรือเลขแถว
-  2. คำสั่งผ่านการตรวจ → เขียน “รายการที่จะเขียนทั้งหมด + ผลลัพธ์” ลง SYS_Requests สถานะ **PENDING** ในการเขียนครั้งเดียว (ยาวเกิน 40,000 ตัวอักษรแบ่งเป็นหลายแถว)
-  3. เขียนข้อมูลจริง — ทุกรายการทำซ้ำได้: เพิ่มแถวเฉพาะรหัสที่ยังไม่มี · แก้แถวตามรหัส · ลบแถวตามรหัส
-  4. ครบแล้ว → **DONE** (ล้างข้อมูลชั่วคราว เก็บผลลัพธ์ไว้ตอบคำขอซ้ำ 7 วัน) · ล้มระหว่างข้อ 3 → คง PENDING และแจ้ง “บันทึกไม่ครบ … กดบันทึกอีกครั้ง”
-  5. **ทุกคำสั่งและทุกการรีเฟรช ทำคำขอ PENDING ให้ครบก่อนเสมอ** (ของใครก็ได้) · ทำต่อไม่สำเร็จ → คำสั่งใหม่ถูกปฏิเสธพร้อมรหัสคำขอที่ค้าง (ไม่บันทึกทับข้อมูลครึ่งทาง) · เมนูตรวจความถูกต้องแสดงคำขอที่ค้าง
-  6. **กันซ้ำด้วย SYS_Requests** (cache เป็นแค่ทางลัด) → ส่งคำขอเดิมซ้ำได้ผลเดิม เช่น เลข PDN เดิม · ตรวจว่าเป็นคำสั่งและเป้าหมายเดียวกัน (ฟอร์มเปลี่ยนรหัสคำขอเมื่อเปลี่ยนงาน/ฟอร์ม)
-  7. เปลี่ยนแผนรับคืน: **เขียนแผนใหม่ก่อนแล้วจึงลบแผนเดิม** · แก้ปฏิทิน: แก้วันเดิม/เพิ่ม/ลบเฉพาะวันที่เลิกใช้ — ล้มกลางทางแล้วข้อมูลเดิมไม่หาย
-  8. วางโค้ดใหม่แล้วยังไม่รัน Setup → ระบบสร้าง SYS_Requests ให้เอง (ซ่อนไว้)
+## 3. กลุ่ม 2 — Audit ของการแก้ตรง DB เมื่อ lock/write มีปัญหา
 
-### V11-04 Setup ลดระดับการป้องกันชีต
-- **สาเหตุ:** `ensureViewSheet_` นำการป้องกันที่มีอยู่มาเรียก `setWarningOnly(true)` และเปลี่ยนคำอธิบายทุกครั้ง
-- **แก้:** สร้างการป้องกันแบบเตือนเฉพาะแท็บที่ยังไม่มี · มีอยู่แล้ว = ไม่แตะ (ระดับ คำอธิบาย ผู้แก้ไข) · ปรับช่องตัวกรองเฉพาะการป้องกันแบบเตือนที่ระบบสร้างเอง · แท็บ DB_/LOG_/SYS_ ใช้กฎเดียวกัน
+| ข้อกำหนดของผู้ตรวจ | สิ่งที่ทำ | หลักฐาน |
+|---|---|---|
+| ห้าม fallback เขียน LOG_Changes นอก lock | ลบทางสำรอง `appendRow` นอก Lock ของ v1.2.0 ออกทั้งหมด — `logSheetEdit_` เขียน LOG_Changes ได้เฉพาะภายใน `runLocked_` | ชุดตรวจ RISK `LOCK_TIMEOUT_UNGUARDED_APPEND`: ก่อน = appendRow นอก Lock · หลัง = ไม่มีการเขียน · RISK1b / R3-A3: เขียน LOG นอก Lock = 0 |
+| เก็บ event snapshot + stable event ID จนเขียนสำเร็จ หรือใช้คิวถาวรแล้ว drain ใต้ lock | onEdit สร้าง snapshot (ผู้แก้ เวลา แท็บ ฟิลด์ ค่าเดิม/ใหม่) + รหัสคงที่ `LOG-M…` → `queueAuditEvents_` เก็บลง Document Properties (`SFG_AUDITQ_<logId>` 1 key ต่อเหตุการณ์ ไม่ต้องใช้ Lock) **ก่อน** แตะ LOG_Changes → `drainAuditQueue_` (ปฏิเสธถ้าไม่ได้อยู่ใต้ Lock) เขียนเฉพาะรหัสที่ยังไม่มีใน Log แล้วจึงลบออกจากคิว · drain ทุกครั้งที่: แก้ไขตรง (ถ้าได้ Lock) · ทุกคำสั่งจากฟอร์ม · รีเฟรชทั้งระบบ (เมนู/หลังบันทึก/ตามเวลา) · ค่าที่ยาวมากถูกตัดที่ 1,000 อักษร (เพดาน 9 KB ต่อค่าของ Properties) | R3-A1, R3-A2, R3-A5 · เมนูตรวจความถูกต้องแสดง “ประวัติการแก้ไขตรงที่ยังรอบันทึก” |
+| แยก lock timeout จาก write failure · อย่าล้าง buffer แล้ว catch วน buffer ว่าง | `runLocked_` คืน `{busy}` (Lock ไม่ว่าง) แยกจาก `{error}` (เขียนล้ม) → ข้อความต่างกัน · เหตุการณ์อยู่ในคิวถาวรจนกว่าจะเขียนสำเร็จ (ไม่มี buffer ในหน่วยความจำที่ถูกล้างก่อนเขียน) · ถ้าเก็บลงคิวไม่ได้ จะเขียนตรงภายใต้ Lock และถ้าไม่สำเร็จจะแจ้ง ⚠ ให้แจ้งผู้ดูแล (ไม่เงียบ) | ชุดตรวจ DEFECT `MANUAL_AUDIT_WRITE_FAILURE_LOST`: ก่อน = หายเงียบ · หลัง = คิวค้าง 1 + แจ้งเตือน → R3-A1: รีเฟรชแล้วครบ 1 แถว |
+| หลัง A เขียนจบและ B refresh/drain ต้องมี audit ของ A/B อย่างละ 1 และข้อมูลธุรกิจครบ | ตามกลไกข้างบน | ชุดตรวจ interleaving ✅ 8/8 (ข้อ 1.3) · RISK1b · R3-A3 (3 เหตุการณ์ระหว่าง Lock ไม่ว่าง → ครบอย่างละ 1) |
+| เปลี่ยน writer/safe-drain API ให้ปรับ test adapter พร้อมเหตุผล · ตรวจว่า fault/interleaving ถูก inject จริง | **ไม่ได้แก้ไฟล์ใดของชุดตรวจ** (แตกใหม่จาก ZIP · writer ยังใช้ `range.setValues` และ drain ผ่าน `sfgRefreshAfterAction` ซึ่งเป็นจุดที่ adapter ของผู้ตรวจใช้อยู่แล้ว) · ปรับ adapter ของชุด Claude เองเฉพาะ RISK1b (ดูข้อ 5) · ทุก fault ในชุด r3 ตรวจว่า hook ทำงานจริง (`fired()`) — บน v1.2.0 กรณี R3-A2 จึง “ไม่ผ่าน” เพราะไม่มีจุดให้ inject | `injected = true` ในชุดตรวจ · ข้อความ fault ที่ inject ปรากฏในแจ้งเตือน (ข้อ 1.2) |
+| flush ก่อนปล่อย lock ชั้นนอกตามแนวทาง Google และทดสอบ live ภายหลัง | `withLockWait_`: `finally { __lockDepth--; SpreadsheetApp.flush(); lock.releaseLock(); }` · Lock ซ้อนในคำสั่งเดียวกัน (`__lockDepth > 0`) ไม่ขอ Lock ใหม่ · **live ยังไม่ได้ทดสอบ** (Google Sheets NOT RUN) | R3-A4 (ลำดับ flush → release) |
+| รัน lock-audit.js และ manual-audit-interleaving-regression.js | รันผ่าน `run-review.js` | ข้อ 1.2–1.3 |
 
-### V11-05 หาเวลาว่างไม่พบแต่เสนอเวลาจบ
-- **สาเหตุ:** `addWorkingMinutes_` หาไม่พบใน 120 วันแล้วคืน “เวลาเริ่ม + นาที” แบบไม่สนปฏิทิน
-- **แก้:** คืนค่า “ไม่พบ” · `sfgSuggestEnd` ตอบ ok:false พร้อมบอกจำนวนนาที ขอบเขต 120 วัน และให้เลือกช่างอื่น/ตรวจวันลา — ไม่เสนอเวลาจบ
+## 4. คู่มือ / ข้อความ
 
-### V11-07 สร้าง/เริ่มงานภายใต้ใบสั่งผลิตที่ยกเลิกแล้ว
-- **สาเหตุ:** การยกเลิก PDN ยกเลิกงานที่มีอยู่ ณ ตอนนั้น แต่คำสั่งที่มาภายหลังจากฟอร์มเก่าไม่ได้ตรวจสถานะ PDN ล่าสุด
-- **แก้:** `assertOrderOpen_` ตรวจสถานะ PDN ล่าสุดภายใต้ Lock ใน: สร้างงาน · แบ่งล็อต · เริ่มงาน · ส่งเย็บ/ส่งแก้/ปรับยอดส่งเพิ่ม · บันทึกผลตัดเพิ่ม · เลื่อนแผน — Cancelled = ปฏิเสธ (รับคืน/ผล QC/ปรับยอดลด/VOID/ยกเลิกงานยังทำได้เพื่อสะสาง) · On Hold / Delivered = เตือน
+| ข้อ | ก่อน | หลัง (ตรวจกับพฤติกรรมจริงของโค้ดแล้ว) |
+|---|---|---|
+| FAQ “ช่างทำงานเสร็จเร็วกว่าแผน ตารางจะว่างให้ไหม?” (USER_GUIDE_TH.md เดิมบรรทัด 209–210) | “ตารางแสดงตามแผนล่าสุด” | ว่างให้เมื่อปิดงาน: งานเสร็จแล้วใช้ **เวลาจริง** · กำลังทำ = เริ่มจริง → จบตามแผน · ยังไม่เริ่ม = แผนล่าสุด · ยกเลิก = ไม่ใช้เวลา (ตรงกับ `occupancy_()` ที่ตาราง 01/02 กำลังการผลิต และการตรวจเวลาซ้อนใช้ร่วมกัน) · ระบบไม่ดึงงานถัดไปขึ้นมาเอง ต้องเลื่อนแผน |
+| FAQ “ผู้รับเย็บส่งคืนไม่ครบแต่จะไม่ทำต่อแล้ว ปิดงานอย่างไร?” (เดิมบรรทัด 212–213) | “ติ๊ก ปิดงานแม้รับคืนไม่ครบ + ใส่เหตุผล” (ไม่มีเงื่อนไข WIP และชื่อช่องไม่ตรงฟอร์ม) | 5 ขั้น: รับคืนจริง → ชิ้นที่คืนโดยยังไม่เย็บ = ปรับยอดส่ง (−) (คงวิธีคำนวณ 100 = 60 + 40 ที่ผ่านแล้ว) → QC ไม่ผ่าน/กำลังแก้ต้องสะสาง → ชิ้นที่ยังไม่คืน/หาย **ห้าม** ปรับยอด ให้แจ้งปัญหา (ไม่เพิ่มรายการสูญหาย) → ไม่มีของค้างแล้วติ๊ก **ปิดงานเย็บนี้** + เหตุผล · ระบุว่าชิ้นรอ QC ไม่ขวางการปิด และงานจะเปิดกลับเองถ้า QC ไม่ผ่านภายหลัง |
+| ข้อความ “บันทึกไม่ครบ … กด บันทึก อีกครั้ง” (คู่มือหัวข้อ 2 และ README) | ให้กดบันทึกซ้ำในฟอร์มเดิม | อธิบายกรอบ “ยังยืนยันผลไม่ได้/บันทึกไม่ครบ” + ปุ่ม **ลองบันทึกรายการเดิมซ้ำ** · ห้ามแก้ตัวเลขเพื่อ “ลองใหม่” · กรอบ conflict + **โหลดยอดล่าสุด** / **บันทึกเป็นรายการใหม่** (ต้องยืนยัน) |
+| การแก้ไขตรงใน DB_* (คู่มือหัวข้อ 6 · README · DATA_DICTIONARY) | “รอ Lock ไม่ได้ → ต่อท้ายด้วย appendRow” | เก็บในคิว เขียนครั้งเดียวเมื่อบันทึก/รีเฟรชครั้งถัดไป · ⚠ = แจ้งผู้ดูแล |
 
-### V11-08 สีงานซ้อนทับเวลาพัก
-- **สาเหตุ:** ตารางระบาย “ซ้อน” เมื่อช่องเวลาทับ “ช่วงรวม” ของคู่ที่ซ้อน (11:30–14:15) ซึ่งครอบช่วงพัก
-- **แก้:** ระบาย “ซ้อน” เฉพาะเมื่อสองงานทับกัน **ในเวลาทำงานจริงของช่องนั้น** — ช่องพักแสดง “พัก · ↕ JOB-…” ตามเดิม ตัวคำนวณกำลังผลิตไม่เปลี่ยน
+การยืนยัน FAQ กับโค้ดจริง (สคริปต์ตรวจในเครื่อง): ส่ง 100 รับคืน 60 → ปิดงานถูกปฏิเสธ “ชิ้นงานยังอยู่กับช่าง 40” → ปรับยอดส่ง −40 → ปิดโดยไม่ใส่เหตุผลถูกปฏิเสธ “(60/100) ต้องระบุเหตุผล” → ใส่เหตุผลแล้วปิดได้ (รอ QC 60) → บันทึก QC ไม่ผ่าน 10 → งานเปิดกลับเป็นกำลังทำอัตโนมัติ
 
-### RISK1 การเขียนข้อมูลร่วมระหว่างรีเฟรชกับการบันทึก
-- **สาเหตุ (พบในโค้ด):** `refreshAll_` (เมนู/หลังบันทึก) เขียนยอดที่คำนวณกลับลง **DB_Jobs** ทั้งคอลัมน์ตามเลขแถว เขียน **SYS_Options** และหน้าจอ 01–06 โดยไม่ล็อก · `onEdit` เขียน **LOG_Changes** ต่อท้ายแบบ “แถวสุดท้าย + 1” โดยไม่ล็อก · `refreshView_` (เปลี่ยนตัวกรอง) วาดหน้าจอโดยไม่ล็อก → ถ้าตรงกับการบันทึกของอีกคน อาจเขียนทับ/เขียนผิดแถว/แถว Log ทับกัน
-- **แก้:** `withLock_` เรียกซ้อนได้ (ไม่ปลด Lock ก่อนเวลา) · รีเฟรชทุกแบบทำภายใต้ Document Lock และทำคำขอที่ค้างให้ครบก่อนวาด · เปลี่ยนตัวกรอง/แก้ไขตรงในชีตรอ Lock 8 วินาที (ข้อจำกัดเวลาของ Simple Trigger) · รอไม่ได้ → หน้าจอแจ้งให้รีเฟรชเอง และ Change Log ต่อท้ายด้วย `appendRow` (Google ต่อท้ายแบบ atomic) เพื่อไม่ให้ประวัติหาย
-- **หลักฐาน:** ตัวจำลองบันทึกทุกการเขียนพร้อมสถานะ Lock — RISK1 ตรวจว่าไม่มีการเขียน DB_/LOG_/SYS_/หน้าจอ 01–06 นอก Lock ในทุกเส้นทางรีเฟรช/onEdit · RISK1b จำลองผู้ใช้อื่นถือ Lock
-- **ยังต้องยืนยันบนชีตจริง:** ผู้ใช้ 2 คนพร้อมกันจริง และการใช้ LockService ใน Simple Trigger ของบัญชีบริษัท (เช็กลิสต์ M25–M26)
+## 5. การเปลี่ยน test adapter / ตัวรันทดสอบ (พร้อมเหตุผล)
 
-### คู่มือ — ปรับยอดส่งติดลบ (ข้อ 4 และ 9 ของรายงาน)
-- คงวิธีคำนวณเดิม (K1 ยืนยัน ส่ง 100 เย็บ 60 คืน 40 → ส่งอีกช่าง 40 → ผ่าน 100)
-- แก้คู่มือ README ข้อความในฟอร์ม และข้อความแจ้งเตือนของระบบ: **ปรับยอดส่ง (−) ใช้เฉพาะชิ้นงานที่คืนกลับมาจริงโดยยังไม่ได้เย็บ หรือแก้ตัวเลขที่บันทึกผิดโดยมีหลักฐาน** · ของที่ยังไม่คืน/สูญหาย **ห้ามใช้** เพื่อปิดงาน — เพิ่มตารางสถานการณ์ (คืนจริง / บันทึกผิด / ยังไม่คืน / คืนแต่เสียหาย / สูญหาย) ใน USER_GUIDE
-- ข้อจำกัดที่บอกตรง ๆ: V1 ยังไม่มีรายการ “สูญหาย” — ชิ้นที่หายจริงยังนับว่าอยู่กับช่างจนกว่าจะตัดสินใจ (เสนอเพิ่มประเภทรายการนี้ในรุ่นถัดไป)
+ไฟล์ของชุดตรวจผู้ตรวจ: **ไม่ได้แก้** · ไฟล์ทดสอบของโครงการที่เปลี่ยน:
 
-## 4. สิ่งที่เปลี่ยนสำหรับผู้ใช้ (ปรับคู่มือแล้ว)
-- ข้อความใหม่ “บันทึกไม่ครบ … กดบันทึกอีกครั้ง” = ระบบจำคำขอไว้ กดบันทึกซ้ำได้โดยไม่เกิดรายการซ้ำ
-- ข้อความ “ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่” อาจขึ้นตอนรีเฟรช/บันทึกพร้อมกัน → รอครู่หนึ่งแล้วกดใหม่
-- เริ่มงานเย็บต้องมีชิ้นงาน · PDN ที่ยกเลิกแล้วสร้าง/เริ่ม/ส่งงานไม่ได้ · ปุ่มคำนวณเวลาจบอาจแจ้ง “ไม่พบเวลาทำงานพอ”
-- Setup ไม่แก้การป้องกันชีตที่เจ้าของตั้งไว้แล้ว · แท็บระบบใหม่ SYS_Requests (ซ่อน — ผู้ดูแลดูได้จากเมนูแสดง/ซ่อนแท็บฐานข้อมูล)
-- การบันทึกแต่ละครั้งเขียนลงชีตเพิ่มขึ้นเล็กน้อย (บันทึกคำขอ + ปิดคำขอ) — ต้องวัดความเร็วจริงบนชีต (M7)
+1. **`tests/run-regressions-r2.js` — RISK1b**: เดิมคาดหวัง “แก้ไขตรงระหว่างผู้อื่นถือ Lock → Change Log ถูกต่อท้ายทันทีด้วย appendRow” ซึ่งคือพฤติกรรมที่ผู้ตรวจรอบนี้ **ห้าม** (เขียนนอก Lock) — ปรับเป็น: ระหว่าง Lock ไม่ว่าง **ไม่มีการเขียน LOG_Changes เลย** + เหตุการณ์อยู่ในคิว → เมื่อผู้อื่นปล่อย Lock แล้วรีเฟรช มี SHEET_EDIT **ครั้งเดียว** และจำนวนแถว Log = เดิม + 1 · ผลทางธุรกิจที่คาดหวังเดิมยังอยู่ครบ (คำสั่งบันทึกถูกปฏิเสธโดยไม่เขียนอะไร · รีเฟรชแจ้งไม่ว่าง · ยอดงานไม่เปลี่ยน · ประวัติไม่หาย) และเข้มขึ้น (เพิ่ม “ไม่ซ้ำ” และ “ไม่เขียนนอก Lock”)
+2. **`tests/gas-mock.js`**: เพิ่ม `Utilities.computeDigest` / `DigestAlgorithm` / `Charset` (คืน byte แบบมีเครื่องหมายเหมือน Apps Script) เพื่อให้โค้ดลายนิ้วมือรันได้ — ไม่เปลี่ยนพฤติกรรมเดิมของ mock
+3. **`tests/run-ui-tests.js`**: ไม่มี Playwright/Chromium → เขียนผล NOT RUN และ exit 3 (เดิม return เงียบ ๆ ด้วย exit 0)
+4. **`tests/run-all.js`** (เขียนใหม่): ลบ JSON ผลของแต่ละชุดก่อนรัน · อ่านเฉพาะผลที่เขียนใหม่ · แยก PASS / FAIL / ERROR / NOT RUN · เพิ่มชุด r3 และ ui-r3 — ทดสอบแล้วโดยจำลองเครื่องที่ไม่มี Playwright พร้อมวางไฟล์ JSON “ผ่าน” ปลอมไว้ก่อน: ผลเป็น NOT RUN 4 ชุด, exit 3 (ไม่อ่านไฟล์เก่าเป็นผ่าน)
 
-## 5. การปรับชุดทดสอบ / ตัวจำลอง (เหตุผล + diff)
-- **ชุดทดสอบเดิมไม่ถูกแก้ในรอบนี้** — `git diff --stat f3b3b2a` ของ run-tests.js / run-regressions.js / run-ui-tests.js: **ว่าง (ไม่มีการแก้ไข)**
-- **ไม่ได้เปลี่ยนผลที่คาดหวังของกรณีใด** — ชุดเดิม/รอบ 1/Chromium ผ่านทั้งบน v1.1.0 และ v1.2.0 ด้วยไฟล์ทดสอบชุดเดียวกัน
-- **`tests/gas-mock.js` เพิ่มความสามารถ (ไม่ผ่อนกฎเดิม):** จำลองการเขียนล้มเหลว (`failWrites`) เพื่อทำซ้ำ “บันทึกล้มกลางทาง” · บันทึกสถานะ Lock ของทุกการเขียน และจำลอง Lock ตามจริง (`releaseLock` ปลดทันที, `_lock.busy` = ผู้ใช้อื่นถือ Lock) เพื่อทดสอบ RISK1 · เพิ่มเมธอดจริงของ Apps Script ที่โค้ดใหม่ใช้: `Sheet.appendRow`, `Sheet.deleteRows`, `Protection.getDescription`
-- **ไฟล์ทดสอบใหม่:** `tests/reg-kit.js` (ตัวช่วยร่วม) · `tests/run-regressions-r2.js` (ชุดรอบ 2) · `tests/run-all.js` รันชุดรอบ 2 กับทั้ง src และ dist
-
-<details><summary>diff ของ tests/gas-mock.js เทียบ v1.1.0 (f3b3b2a)</summary>
+<details><summary>diff ของข้อ 1–3 เทียบ v1.2.0 (commit 51735f5)</summary>
 
 ```diff
 diff --git a/sfg-production-control/tests/gas-mock.js b/sfg-production-control/tests/gas-mock.js
-index d84058b..8fa9a4b 100644
+index 8fa9a4b..46570eb 100644
 --- a/sfg-production-control/tests/gas-mock.js
 +++ b/sfg-production-control/tests/gas-mock.js
-@@ -3,6 +3,10 @@
-  * หลักการ: implement เฉพาะเมธอดที่มีจริงใน Apps Script และที่ระบบนี้ใช้
-  *          เรียกเมธอดที่ไม่มี → TypeError (จับการพิมพ์ชื่อ API ผิดได้)
-  * ข้อจำกัด: ไม่คำนวณสูตร (SPARKLINE เก็บเป็นข้อความสูตร) และไม่จำลองสิทธิ์/Quota จริง
-+ * เครื่องมือทดสอบ (v1.2):
-+ *  - __mock.failWrites({sheet, method, skip, count}) : ทำให้การเขียนลงชีตที่ระบุล้มเหลว (จำลองการบันทึกล้มกลางทาง)
-+ *  - __mock.ss._writes : บันทึกการเขียนทุกครั้ง {sheet, method, locked} — ใช้ตรวจว่าเขียนข้อมูลร่วมภายใต้ Document Lock เสมอ
-+ *  - Document Lock จำลองตามจริง: tryLock ได้ล็อก, releaseLock ปลดทันที (ไม่นับซ้อน) · ss._lock.busy = true จำลองผู้ใช้อื่นถือ Lock
-  */
- 'use strict';
- const fs = require('fs');
-@@ -98,13 +102,14 @@ class Range {
-   getBackgrounds() { const out = []; for (let i = 0; i < this._nr; i++) { const row = []; for (let j = 0; j < this._nc; j++) { const c = this._s._cell(this._r + i, this._c + j, false); row.push(((c && c.bg) || '#ffffff').toLowerCase()); } out.push(row); } return out; }
-   setValues(values) {
-     this._dims(values, 'setValues');
-+    this._s._ss._write(this._s._name, 'setValues');
-     this._s._ss._calls++;
-     this._each((c, i, j) => { this._s._assign(c, values[i][j]); });
-     return this;
-   }
-   setValue(v) { return new Range(this._s, this._r, this._c, 1, 1).setValues([[v]]); }
-   getFormulas() { const out = []; for (let i = 0; i < this._nr; i++) { const row = []; for (let j = 0; j < this._nc; j++) { const c = this._s._cell(this._r + i, this._c + j, false); row.push(c && c.f ? c.f : ''); } out.push(row); } return out; }
--  clearContent() { this._each((c) => { c.v = ''; c.f = null; }); this._s._ss._calls++; return this; }
-+  clearContent() { this._s._ss._write(this._s._name, 'clearContent'); this._each((c) => { c.v = ''; c.f = null; }); this._s._ss._calls++; return this; }
-   setNumberFormat(f) { return this._setAll('nf', f); }
-   setNumberFormats(a) { return this._setProp('nf', a, 'setNumberFormats'); }
-   setBackground(v) { return this._setAll('bg', v); }
-@@ -140,6 +145,7 @@ class Protection {
-   setUnprotectedRanges(r) { this._unprot = r; return this; }
-   getUnprotectedRanges() { return this._unprot; }
-   isWarningOnly() { return this._warn; }
-+  getDescription() { return this._desc; }
-   remove() { this._sheet._prots = this._sheet._prots.filter((p) => p !== this); }
- }
- class DVBuilder {
-@@ -205,11 +211,21 @@ class Sheet {
-   getMaxRows() { return this._maxRows; }
-   getMaxColumns() { return this._maxCols; }
-   insertRowsAfter(after, n) {
-+    this._ss._write(this._name, 'insertRowsAfter');
-     if (after < this._maxRows) { const tail = this._rows.splice(after + 1); this._rows.length = after + 1 + n; tail.forEach((row, i) => { this._rows[after + 1 + n + i] = row; }); }
-     this._maxRows += n; this._ss._calls++; return this;
-   }
-   insertColumnsAfter(after, n) { this._maxCols += n; this._ss._calls++; return this; }
--  deleteRow(r) { this._rows.splice(r, 1); this._maxRows--; this._ss._calls++; return this; }
-+  appendRow(values) {
-+    if (!Array.isArray(values)) throw new Error('Mock: appendRow expects an array');
-+    this._ss._write(this._name, 'appendRow');
-+    const r = this.getLastRow() + 1;
-+    if (r > this._maxRows) this._maxRows = r;
-+    values.forEach((v, j) => { this._assign(this._cell(r, j + 1, true), v); });
-+    this._ss._calls++; return this;
-+  }
-+  deleteRow(r) { this._ss._write(this._name, 'deleteRow'); this._rows.splice(r, 1); this._maxRows--; this._ss._calls++; return this; }
-+  deleteRows(r, n) { this._ss._write(this._name, 'deleteRows'); this._rows.splice(r, n); this._maxRows -= n; this._ss._calls++; return this; }
-   setFrozenRows(n) { this._frozenRows = n; this._ss._calls++; }
-   setFrozenColumns(n) { this._frozenCols = n; this._ss._calls++; }
-   getFrozenRows() { return this._frozenRows; }
-@@ -231,7 +247,22 @@ class Sheet {
- 
- /* ---------------- Spreadsheet ---------------- */
- class Spreadsheet {
--  constructor() { this._sheets = []; this._tz = 'America/New_York'; this._activeSheet = null; this._nextId = 1; this._toasts = []; this._calls = 0; this.insertSheet('Sheet1'); }
-+  constructor() {
-+    this._sheets = []; this._tz = 'America/New_York'; this._activeSheet = null; this._nextId = 1; this._toasts = []; this._calls = 0;
-+    this._lock = { held: false }; this._writes = []; this._faults = []; this.insertSheet('Sheet1');
-+  }
-+  /** ทุกการเขียน: บันทึกว่าถือ Lock อยู่หรือไม่ และทำให้ล้มเหลวตามที่ทดสอบสั่ง */
-+  _write(sheet, method) {
-+    this._writes.push({ sheet, method, locked: this._lock.held });
-+    for (const f of this._faults) {
-+      if (f.count <= 0) continue;
-+      if (f.sheet && f.sheet !== sheet) continue;
-+      if (f.method && f.method !== method) continue;
-+      if (f.skip > 0) { f.skip--; continue; }
-+      f.count--;
-+      throw new Error('Mock: injected write failure (' + sheet + '.' + method + ')');
-+    }
-+  }
-   getId() { return 'mock-spreadsheet-id'; }
-   getUrl() { return 'https://docs.google.com/spreadsheets/d/mock'; }
-   getName() { return 'SFG Production (mock)'; }
-@@ -287,7 +318,11 @@ function createGlobals(opts) {
+@@ -314,7 +314,17 @@ function createGlobals(opts) {
+       WrapStrategy: { WRAP: 'WRAP', CLIP: 'CLIP', OVERFLOW: 'OVERFLOW' }, BorderStyle: { SOLID: 'SOLID', DOTTED: 'DOTTED', DASHED: 'DASHED' },
+       ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' }, flush: () => {}
+     },
+-    Utilities: { formatDate, getUuid: () => crypto.randomUUID(), sleep: () => {} },
++    Utilities: {
++      formatDate, getUuid: () => crypto.randomUUID(), sleep: () => {},
++      DigestAlgorithm: { SHA_256: 'SHA_256', MD5: 'MD5', SHA_1: 'SHA_1' }, Charset: { UTF_8: 'UTF_8', US_ASCII: 'US_ASCII' },
++      // เหมือน Apps Script: คืน byte[] แบบมีเครื่องหมาย (-128..127)
++      computeDigest: (alg, value, charset) => {
++        const algo = { SHA_256: 'sha256', MD5: 'md5', SHA_1: 'sha1' }[alg];
++        if (!algo) throw new Error('Mock: unsupported DigestAlgorithm ' + alg);
++        if (charset !== undefined && charset !== 'UTF_8' && charset !== 'US_ASCII') throw new Error('Mock: unsupported Charset ' + charset);
++        return Array.from(crypto.createHash(algo).update(String(value), 'utf8').digest()).map((x) => (x > 127 ? x - 256 : x));
++      }
++    },
      Session: { getActiveUser: () => ({ getEmail: () => opts.user || 'lead@sfg.test' }), getEffectiveUser: () => ({ getEmail: () => 'owner@sfg.test' }), getScriptTimeZone: () => TZ },
      PropertiesService: { getDocumentProperties: () => props(store.doc), getScriptProperties: () => props(store.script), getUserProperties: () => props(store.user) },
      CacheService: { getDocumentCache: () => ({ get: (k) => (k in store.cache ? store.cache[k] : null), put: (k, v, s) => { if (s > 21600) throw new Error('Mock: cache max 21600s'); store.cache[k] = String(v); }, remove: (k) => { delete store.cache[k]; } }) },
--    LockService: { getDocumentLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {}, hasLock: () => true }), getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
-+    LockService: {
-+      // ss._lock.busy = true จำลองว่าผู้ใช้อื่นถือ Lock อยู่ (tryLock ได้ false)
-+      getDocumentLock: () => ({ tryLock: () => { if (ss._lock.busy) return false; ss._lock.held = true; return true; }, waitLock: () => { if (ss._lock.busy) throw new Error('Mock: lock timeout'); ss._lock.held = true; }, releaseLock: () => { ss._lock.held = false; }, hasLock: () => ss._lock.held }),
-+      getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} })
-+    },
-     HtmlService: {
-       SandboxMode: { IFRAME: 'IFRAME' },
-       createTemplateFromFile: (name) => {
-@@ -304,7 +339,9 @@ function createGlobals(opts) {
-     },
-     console
-   };
--  G.__mock = { ss, store, alerts, sidebars, dialogs, menus, triggers, localDate, formatDate };
-+  const failWrites = (f) => { ss._faults.push(Object.assign({ sheet: null, method: null, skip: 0, count: 1 }, f)); };
-+  const clearFaults = () => { ss._faults = []; };
-+  G.__mock = { ss, store, alerts, sidebars, dialogs, menus, triggers, localDate, formatDate, failWrites, clearFaults };
-   return G;
- }
+diff --git a/sfg-production-control/tests/run-regressions-r2.js b/sfg-production-control/tests/run-regressions-r2.js
+index 0dc95cd..69cc835 100644
+--- a/sfg-production-control/tests/run-regressions-r2.js
++++ b/sfg-production-control/tests/run-regressions-r2.js
+@@ -250,7 +250,7 @@ test('RISK1', 'P1', 'รีเฟรช/onEdit ต้องเขียนข้
+   ok(ss._lock.held === false, 'ปล่อย Lock คืนหลังทำงานเสร็จทุกครั้ง');
+ });
+ 
+-test('RISK1b', 'P1', 'ขณะผู้ใช้อื่นถือ Lock: คำสั่งบันทึกถูกปฏิเสธโดยไม่เขียนอะไร · รีเฟรชแจ้งว่าไม่ว่าง · การแก้ไขตรงในชีตยังมี Change Log', () => {
++test('RISK1b', 'P1', 'ขณะผู้ใช้อื่นถือ Lock: คำสั่งบันทึกถูกปฏิเสธโดยไม่เขียนอะไร · รีเฟรชแจ้งว่าไม่ว่าง · การแก้ไขตรงในชีตยังมี Change Log (ครั้งเดียว หลังได้ Lock)', () => {
+   const C = fresh();
+   const o = newOrder(C, 100);
+   const c = cutJob(C, o.batch, 100);
+@@ -265,12 +265,20 @@ test('RISK1b', 'P1', 'ขณะผู้ใช้อื่นถือ Lock: ค
+   const wrote = ss._writes.filter((w) => /^(DB_|LOG_|SYS_)/.test(w.sheet)).length;
+   const rr = C.sfgRefreshAfterAction();
+   cell.setValue('แก้ระหว่างมีคนบันทึก');
++  ss._writes = [];
+   C.onEdit({ range: cell, source: ss, value: 'แก้ระหว่างมีคนบันทึก', oldValue: '' });
++  // v1.2.1 (ข้อกำหนดผู้ตรวจรอบ 3): ห้ามเขียน LOG_Changes นอก Lock แม้รอ Lock ไม่ได้ → เหตุการณ์ต้องเข้าคิวถาวร แล้วเขียนภายหลังภายใต้ Lock
++  const logWritesWhileBusy = ss._writes.filter((w) => w.sheet === C.SH.LOG).length;
++  const queuedWhileBusy = C.pendingRequests_().some((q) => q.kind === 'audit');
+   ss._lock.busy = false;
+   ok(!r.ok && /ผู้ใช้อื่น/.test(r.message || ''), 'คำสั่งบันทึกถูกปฏิเสธพร้อมข้อความให้ลองใหม่: ' + (r.message || ''));
+   eq(wrote, 0, 'ไม่มีการเขียนข้อมูลร่วมใด ๆ ระหว่างรอ Lock');
+   ok(!rr.ok, 'รีเฟรชหลังบันทึกแจ้งว่าไม่สำเร็จ (ไม่วาดทับระหว่างคนอื่นบันทึก): ' + (rr.message || ''));
+-  ok(rowsOf(C, 'changelog').length === logs0 + 1 && rowsOf(C, 'changelog').some((x) => x.action === 'SHEET_EDIT'), 'การแก้ไขตรงในชีตยังถูกบันทึก Change Log (ต่อท้ายแบบ atomic)');
++  eq(logWritesWhileBusy, 0, 'แก้ไขตรงระหว่างผู้อื่นถือ Lock: ไม่เขียน LOG_Changes นอก Lock');
++  ok(queuedWhileBusy, 'เหตุการณ์แก้ไขตรงถูกเก็บในคิวถาวร (ไม่หาย)');
++  const rr2 = C.sfgRefreshAfterAction();
++  const edits = rowsOf(C, 'changelog').filter((x) => x.action === 'SHEET_EDIT');
++  ok(rr2.ok && edits.length === 1 && rowsOf(C, 'changelog').length === logs0 + 1, 'ผู้อื่นปล่อย Lock แล้วรีเฟรช: Change Log ของการแก้ไขตรงมีครั้งเดียว (ไม่หาย ไม่ซ้ำ)');
+   eq(J(C, c).out.good, 0, 'ยอดงานไม่เปลี่ยน');
+ });
+ 
+diff --git a/sfg-production-control/tests/run-ui-tests.js b/sfg-production-control/tests/run-ui-tests.js
+index c173992..23e8bf4 100644
+--- a/sfg-production-control/tests/run-ui-tests.js
++++ b/sfg-production-control/tests/run-ui-tests.js
+@@ -57,9 +57,15 @@ function page(mode) {
+ 
+ const results = [];
+ (async () => {
+-  let chromium;
+-  try { chromium = require('playwright').chromium; } catch (e) { console.log('ไม่มี Playwright — ข้ามการทดสอบ UI'); return; }
+-  const browser = await chromium.launch();
++  let browser;
++  try { browser = await require('playwright').chromium.launch(); } catch (e) {
++    // v1.2.1: ไม่มี Playwright/Chromium = NOT RUN (exit 3 + เขียนผล NOT RUN ทับไฟล์เดิม) — เดิม return เงียบ ๆ ด้วย exit 0 ทำให้ run-all อ่าน JSON เก่าเป็นผ่าน
++    const res = { label: LABEL, src: SRC, runAt: new Date().toISOString(), summary: { PASS: 0, FAIL: 0, 'NOT RUN': 3 }, notRun: 'Playwright/Chromium ใช้ไม่ได้: ' + String(e && e.message || e).split('\n')[0], results: [] };
++    fs.writeFileSync(path.join(OUT, `ui-${LABEL}.json`), JSON.stringify(res, null, 2));
++    console.log('⏭ NOT RUN — ' + res.notRun);
++    process.exitCode = 3;
++    return;
++  }
+   const files = {};
+   ['receive', 'console', 'send'].forEach((mode) => { files[mode] = path.join(OUT, 'ui-' + mode + '.html'); fs.writeFileSync(files[mode], page(mode)); });
 ```
 </details>
 
-## 6. ยังไม่ได้ทดสอบ (NOT RUN)
-- **ชุดตรวจต้นฉบับของผู้ตรวจ `run-review.js` + `checks/`** — ไม่ได้รับไฟล์
-- **Google Sheets จริงทั้งหมด** — เช็กลิสต์ส่วน C ใน TEST_CASES.md (M1–M29) และ T15 ของชุดเดิม โดยเฉพาะของ v1.2:
-  - M23 แท็บ SYS_Requests หลังบันทึก (DONE / ข้อมูลชั่วคราวว่าง)
-  - M24 การป้องกันแบบ Restrict ของเจ้าของคงเดิมหลัง Setup ซ้ำ
-  - M25 ผู้ใช้ 2 คน: รีเฟรชพร้อมบันทึก (Lock จริงของ Google)
-  - M26 แก้ไขตรงใน DB_Jobs → มี Change Log (LockService ใน Simple Trigger ของบัญชีบริษัท)
-  - M27 ฟอร์มเก่าหลังยกเลิก PDN · M28 เริ่มเย็บไม่มีชิ้นงาน / ลายาวเกิน 120 วัน · M29 สีงานซ้อนคร่อมพักบนตารางจริง
-- การเขียนล้มกลางทางบน Google จริงสร้างขึ้นเองไม่ได้ — ทางกู้คืนยืนยันด้วยตัวจำลอง (V11-06a–d, K2–K4) เท่านั้น
-- ความเร็วจริงหลังเพิ่ม Journal และ Lock ตอนรีเฟรช (M7)
+## 6. ชุดทดสอบของโครงการ (รันใหม่ในรอบนี้ · src/ และ dist/)
 
-## 7. ไฟล์ที่แก้ (v1.1.0 → v1.2.0)
-`src/Journal.gs` (ใหม่) · `src/Repo.gs` (Unit of Work เป็นข้อมูล, Change Log) · `src/ActionsCore.gs` (runner + Journal, ตรวจ PDN ยกเลิก, ข้อความ) · `src/ActionsQty.gs` (ยอดรายงาน, เริ่มเย็บ, ลำดับแผนรับคืน) · `src/ActionsAdmin.gs` (เวลาจบไม่พบ, ปฏิทินแก้ตามวัน, ข้อความ) · `src/LogicCalendar.gs` (ขอบเขตค้นหา) · `src/ViewSchedule.gs` (ซ้อนเฉพาะเวลาทำงาน) · `src/ViewCommon.gs` (รีเฟรชใต้ Lock) · `src/Code.gs` (onEdit/ตามเวลาใต้ Lock, ตรวจคำขอค้าง) · `src/Utils.gs` (Lock เรียกซ้อนได้) · `src/Setup.gs` (คงการป้องกันเดิม, SYS_) · `src/Config.gs` (v1.2.0, SYS_Requests) · `src/Sidebar.html` (รหัสคำขอ, ฟอร์มเริ่มงาน, ข้อความปรับยอด) · `tools/build.js` · `tools/fix-report.js` · `tools/test-report.js` ·
-`tests/gas-mock.js` (เพิ่มความสามารถ) · `tests/run-all.js` · `tests/reg-kit.js` (ใหม่) · `tests/run-regressions-r2.js` (ใหม่) · คู่มือ/README/TEST_CASES/DATA_DICTIONARY
-(รายการนี้ตรงกับ `git diff --name-only f3b3b2a` — `src/LogicModel.gs` และชุดทดสอบเดิมไม่ได้แก้ในรอบนี้)
+| ชุด | src/ | dist/ (ไฟล์ติดตั้ง) |
+|---|---|---|
+| ชุดเดิม 28 กรณี `run-tests.js` | ✅ 27 ผ่าน · 0 ไม่ผ่าน · 1 ไม่ได้รัน (จุดตรวจ 208/208) | ✅ 27 ผ่าน · 0 ไม่ผ่าน · 1 ไม่ได้รัน (จุดตรวจ 208/208) |
+| ทำซ้ำปัญหารอบ 1 `run-regressions.js` | ✅ 16 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 78/78) | ✅ 16 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 78/78) |
+| ทำซ้ำปัญหารอบ 2 `run-regressions-r2.js` | ✅ 18 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 85/85) | ✅ 18 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 85/85) |
+| ชุดเพิ่มของ Claude รอบ 3 `run-regressions-r3.js` | ✅ 12 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 36/36) | ✅ 12 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 36/36) |
+| ฟอร์ม Chromium `run-ui-tests.js` | ✅ 3 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 14/14) | ✅ 3 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 14/14) |
+| ฟอร์ม Chromium รอบ 3 `run-ui-tests-r3.js` (retry/conflict/รายการใหม่) | ✅ 3 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 11/11) | ✅ 3 ผ่าน · 0 ไม่ผ่าน (จุดตรวจ 11/11) |
 
-## 8. ประวัติ: รอบที่ 1 (v1.0.0 → v1.1.0) ยังผ่านใน v1.2.0
+- 1 กรณีที่ “ไม่ได้รัน” ในชุดเดิมคือ T15 (ต้องใช้ Google Sheets จริง)
+- ชุด r3 และ ui-r3 เป็นชุดที่ Claude เขียนเพิ่มเพื่อครอบคลุมกรณีขอบ (legacy, normalize, คิว, ขนาดค่า, flush, UI) — **ไม่ใช้แทนชุดตรวจของผู้ตรวจ** (ผลชุดตรวจอยู่ในข้อ 1)
+- Chromium รันได้จริงในเซสชันนี้ (Playwright + Chromium ที่ติดตั้งในเครื่อง) — เป็นฟอร์ม Sidebar.html จริงกับ `google.script.run` จำลอง ไม่ใช่ iframe ของ Google
 
-| ชุดทดสอบ | v1.0.0 | v1.2.0 src | v1.2.0 dist |
-|---|---|---|---|
-| ทำซ้ำปัญหารอบ 1 (`run-regressions.js`) | 1 ผ่าน / 15 ไม่ผ่าน (จุดตรวจ 25/73) | 16 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 78/78) | 16 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 78/78) |
-| ฟอร์มใน Chromium (`run-ui-tests.js`) | 0 ผ่าน / 3 ไม่ผ่าน (จุดตรวจ 6/10) | 3 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 14/14) | 3 ผ่าน / 0 ไม่ผ่าน (จุดตรวจ 14/14) |
+### 6.1 ชุด r3 บน v1.2.0 (พิสูจน์ว่าชุดจับปัญหาได้จริง)
+| กรณี | v1.2.0 | v1.2.1 |
+|---|---|---|
+| **R3-L1** Journal รุ่นเก่า (ไม่มีลายนิ้วมือ): รหัสเดิมส่งซ้ำ → ปฏิเสธแบบ legacy ไม่ตอบว่าสำเร็จ และไม่บันทึกซ้ำ | ❌ FAIL | ✅ PASS |
+| **R3-L2** รหัสคำขอที่พบเฉพาะในธุรกรรมรุ่นก่อน Journal → ปฏิเสธแบบ legacy ไม่ส่งเย็บซ้ำ | ❌ FAIL | ✅ PASS |
+| **R3-L3** แท็บ SYS_Requests จาก v1.2.0 (ยังไม่มีคอลัมน์ Fingerprint) → เพิ่มคอลัมน์ให้เอง เก็บลายนิ้วมือ และคำขอซ้ำได้ผลเดิม | ❌ FAIL | ✅ PASS |
+| **R3-L4** คำขอที่ผู้ดูแลสั่งไม่ทำต่อ (ABANDONED) แล้วส่งข้อมูลเดิมซ้ำ → ไม่ทำซ้ำ และข้อความบอกสถานะจริง (ไม่อ้างว่าข้อมูลต่างกัน) | ❌ FAIL | ✅ PASS |
+| **R3-N1** normalize: สลับลำดับฟิลด์ ตัวเลขเป็นข้อความ ช่องว่าง และ cardJobId ไม่ทำให้คำขอเดิมกลายเป็นคนละรายการ | ✅ PASS | ✅ PASS |
+| **R3-N2** ข้อมูลธุรกิจต่างแม้เล็กน้อย (วันที่ส่ง) ด้วยรหัสเดิม → conflict ไม่บันทึก | ❌ FAIL | ✅ PASS |
+| **R3-M1** เขียน Journal แล้วไม่ได้รับคำตอบ: ข้อความต้องบอกว่ายังยืนยันผลไม่ได้ ไม่ยืนยันว่าไม่มีข้อมูลถูกบันทึก | ❌ FAIL | ✅ PASS |
+| **R3-A1** เขียน Log ล้มตอนแก้ไขตรง: เหตุการณ์อยู่ในคิว + แจ้งเตือน · รีเฟรชครั้งถัดไปเขียนครบครั้งเดียว · คิวว่าง | ❌ FAIL | ✅ PASS |
+| **R3-A2** drain เขียนสำเร็จแต่ตอบ error (ผลคลุมเครือ): รอบถัดไปต้องไม่เขียนซ้ำ | ❌ FAIL | ✅ PASS |
+| **R3-A3** แก้ไขตรงหลายครั้งระหว่างผู้อื่นถือ Lock แล้วมีการบันทึกจากฟอร์ม: ทุกเหตุการณ์ครบครั้งเดียว เรียงตามเวลา | ❌ FAIL | ✅ PASS |
+| **R3-A5** แก้ไขตรงด้วยข้อความไทยยาวมากระหว่างผู้อื่นถือ Lock: เก็บลงคิวได้ (ไม่เกินขนาด 9 KB ต่อค่าของ Properties) และบันทึกครั้งเดียวแบบตัดข้อความ | ❌ FAIL | ✅ PASS |
+| **R3-A4** flush การเขียนที่ค้างก่อนปล่อย Lock ชั้นนอก (ตามคำแนะนำของ Google) | ❌ FAIL | ✅ PASS |
 
-R17 (อัปเกรดไฟล์ v1.0) ไม่มีผลก่อนแก้ที่เทียบได้ เพราะ v1.0.0 ไม่มีคอลัมน์ Close Reason · รายละเอียดรายกรณีอยู่ใน TEST_RESULTS.md
+R3-N1 ผ่านทั้งสองรุ่นโดยตั้งใจ — เป็นตัวควบคุมว่าลายนิ้วมือใหม่ไม่ทำให้คำขอเดิมที่ต่างแค่รูปแบบกลายเป็น conflict ปลอม
+
+## 7. ไฟล์ที่เปลี่ยน (เทียบ v1.2.0)
+
+ไม่รวม `tests/output/` (ผลรันใหม่ของรอบนี้) และ `evidence/` (หลักฐาน) · ผลทดสอบเก่าของรอบก่อน (รัน v1.0.0/v1.1.0) ย้ายจาก `tests/output/` ไป `evidence/history/v1.2.0/tests-output/` พร้อม FIX_REPORT/TEST_RESULTS ของ v1.2.0 — ไม่ได้ใช้เป็นผลของรอบนี้
+
+```
+sfg-production-control/DATA_DICTIONARY.md          |  15 +-
+ sfg-production-control/README.md                   |  41 +-
+ sfg-production-control/TEST_CASES.md               |  46 ++-
+ sfg-production-control/USER_GUIDE_TH.md            |  28 +-
+ sfg-production-control/dist/Code.gs                | 263 ++++++++++--
+ sfg-production-control/dist/Sidebar.html           |  91 ++++-
+ sfg-production-control/src/ActionsCore.gs          |  20 +-
+ sfg-production-control/src/Code.gs                 |  28 +-
+ sfg-production-control/src/Config.gs               |   7 +-
+ sfg-production-control/src/Journal.gs              | 185 +++++++--
+ sfg-production-control/src/Sidebar.html            |  91 ++++-
+ sfg-production-control/src/Utils.gs                |  18 +-
+ sfg-production-control/src/ViewCommon.gs           |   3 +
+ sfg-production-control/tests/gas-mock.js           |  12 +-
+ sfg-production-control/tests/run-all.js            |  66 ++-
+ sfg-production-control/tests/run-regressions-r2.js |  12 +-
+ sfg-production-control/tests/run-regressions-r3.js | 212 ++++++++++
+ sfg-production-control/tests/run-ui-tests-r3.js    | 148 +++++++
+ sfg-production-control/tests/run-ui-tests.js       |  12 +-
+ sfg-production-control/tools/build.js              |  12 +-
+ sfg-production-control/tools/fix-report.js         | 451 +++++++++++++--------
+ sfg-production-control/tools/test-report.js        |  16 +-
+ 22 files changed, 1439 insertions(+), 338 deletions(-)
+```
+
+## 8. NOT RUN / ข้อจำกัดที่ทราบ
+
+| รายการ | สถานะ | เหตุผล / สิ่งที่ต้องทำต่อ |
+|---|---|---|
+| ติดตั้งและทดสอบบน Google Sheets จริง | ⏭ **NOT RUN** | ไม่มีสิทธิ์ Google Sheets / Apps Script API ในเซสชันนี้ — ไม่ได้สร้างไฟล์หรือติดตั้งจริง · ทำตามเช็กลิสต์ TEST_CASES.md ส่วน C (โดยเฉพาะ M30–M35 ของรอบนี้) บนไฟล์ DEMO ใหม่ |
+| `SpreadsheetApp.flush()` ก่อนปล่อย Lock / LockService และ PropertiesService ใน onEdit (Simple Trigger) | ⏭ live NOT RUN | ทดสอบบน mock แล้ว · ต้องยืนยันบนบัญชี Google Workspace ของบริษัท (M26, M33) |
+| ผู้ใช้ 2 คนพร้อมกันจริง | ⏭ live NOT RUN | ทดสอบด้วย interleaving ที่กำหนดลำดับ (ชุดตรวจ) และ mock lock เท่านั้น — ไม่ใช่ concurrency จริงของ Google |
+| เพดาน Properties (9 KB ต่อค่า / 500 KB ต่อไฟล์) | ออกแบบรองรับ | ตัดค่าที่ยาวเกิน 1,000 อักษร · คิวถูก drain ทุกคำสั่ง/รีเฟรช จึงไม่ควรสะสม · ถ้าเก็บลงคิวไม่ได้จะเขียนตรงใต้ Lock หรือแจ้ง ⚠ |
+| รายการ “สูญหาย” | ไม่เพิ่ม (ตามข้อกำหนดรอบนี้) | คู่มือให้แจ้งปัญหาแล้วตามคืน |
+
+## 9. วิธีรันซ้ำ
+
+```bash
+cd sfg-production-control
+node tools/build.js --check                       # dist/ ตรงกับ src/
+node tests/run-all.js                             # ชุดของโครงการทั้ง src/ และ dist/ (exit 0/1/2/3 = ผ่าน/FAIL/ERROR/NOT RUN)
+node /path/to/review-kit/run-review.js "$PWD"     # ชุดตรวจจริงของผู้ตรวจ (exit 0 = ไม่มีข้อล้มเหลว)
+node tools/fix-report.js && node tools/test-report.js
+```
+ขั้นตอนเก็บหลักฐานทั้งหมด (รวมการรันกับโค้ดฐาน v1.2.0) อยู่ใน [evidence/README.md](evidence/README.md)

@@ -57,9 +57,15 @@ function page(mode) {
 
 const results = [];
 (async () => {
-  let chromium;
-  try { chromium = require('playwright').chromium; } catch (e) { console.log('ไม่มี Playwright — ข้ามการทดสอบ UI'); return; }
-  const browser = await chromium.launch();
+  let browser;
+  try { browser = await require('playwright').chromium.launch(); } catch (e) {
+    // v1.2.1: ไม่มี Playwright/Chromium = NOT RUN (exit 3 + เขียนผล NOT RUN ทับไฟล์เดิม) — เดิม return เงียบ ๆ ด้วย exit 0 ทำให้ run-all อ่าน JSON เก่าเป็นผ่าน
+    const res = { label: LABEL, src: SRC, runAt: new Date().toISOString(), summary: { PASS: 0, FAIL: 0, 'NOT RUN': 3 }, notRun: 'Playwright/Chromium ใช้ไม่ได้: ' + String(e && e.message || e).split('\n')[0], results: [] };
+    fs.writeFileSync(path.join(OUT, `ui-${LABEL}.json`), JSON.stringify(res, null, 2));
+    console.log('⏭ NOT RUN — ' + res.notRun);
+    process.exitCode = 3;
+    return;
+  }
   const files = {};
   ['receive', 'console', 'send'].forEach((mode) => { files[mode] = path.join(OUT, 'ui-' + mode + '.html'); fs.writeFileSync(files[mode], page(mode)); });
 
