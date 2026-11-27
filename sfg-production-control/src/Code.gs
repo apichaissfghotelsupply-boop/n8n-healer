@@ -78,10 +78,12 @@ function logSheetEdit_(e, sh) {
   var ev = { logId: newAuditEventId_(), timestamp: nowDate_(), user: currentUser_(), action: 'SHEET_EDIT', entity: sh.getName(), entityId: entityId, field: field,
     oldValue: single ? clipAudit_(e.oldValue) : '(หลายช่อง)', newValue: single ? clipAudit_(e.value) : '(หลายช่อง)', reason: 'แก้ไขตรงในแท็บฐานข้อมูล', source: 'SHEET_EDIT' };
   var queued = true;
-  try { queueAuditEvents_([ev]); } catch (qe) { queued = false; }
+  // เขียนคิวแล้วได้ error ≠ ไม่ได้เขียนเสมอไป (อาจบันทึกสำเร็จแต่รับผลไม่ได้) → ตรวจจากคิวจริงอีกครั้ง (v1.2.2)
+  try { queueAuditEvents_([ev]); } catch (qe) { queued = auditEventQueued_(ev.logId); }
   // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
+  //    ทางสำรอง (คิวใช้ไม่ได้จริง) ใช้ตัวเขียนเดียวกับ drain: รหัส LOG-M… เดิม + ข้ามรหัสที่มีแล้ว → ไม่ซ้ำแม้คิวมีเหตุการณ์นี้อยู่
   var st = runLocked_(8000, function () {
-    if (!queued) { __logBuffer = [ev]; flushLog_(); } // คิวใช้ไม่ได้ → เขียนตรงแต่ยังอยู่ใต้ Lock
+    if (!queued) appendAuditEventsOnce_([ev]);
     return drainAuditQueue_();
   });
   if (st.busy) {

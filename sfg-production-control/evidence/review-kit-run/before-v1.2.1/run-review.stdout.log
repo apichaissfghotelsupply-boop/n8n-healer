@@ -1,0 +1,5 @@
+baseline-review-kit: PASS (exit 0)
+request-identity-followup: FAIL (exit 1)
+audit-queue-ack-followup: FAIL (exit 1)
+{"PASS":1,"FAIL":2,"ERROR":0}
+Google Sheets and Chromium are not included. See README.md for scope and adapter rules.

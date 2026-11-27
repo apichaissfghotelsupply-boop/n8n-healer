@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.1
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.2
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -86,10 +86,12 @@ function logSheetEdit_(e, sh) {
   var ev = { logId: newAuditEventId_(), timestamp: nowDate_(), user: currentUser_(), action: 'SHEET_EDIT', entity: sh.getName(), entityId: entityId, field: field,
     oldValue: single ? clipAudit_(e.oldValue) : '(หลายช่อง)', newValue: single ? clipAudit_(e.value) : '(หลายช่อง)', reason: 'แก้ไขตรงในแท็บฐานข้อมูล', source: 'SHEET_EDIT' };
   var queued = true;
-  try { queueAuditEvents_([ev]); } catch (qe) { queued = false; }
+  // เขียนคิวแล้วได้ error ≠ ไม่ได้เขียนเสมอไป (อาจบันทึกสำเร็จแต่รับผลไม่ได้) → ตรวจจากคิวจริงอีกครั้ง (v1.2.2)
+  try { queueAuditEvents_([ev]); } catch (qe) { queued = auditEventQueued_(ev.logId); }
   // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
+  //    ทางสำรอง (คิวใช้ไม่ได้จริง) ใช้ตัวเขียนเดียวกับ drain: รหัส LOG-M… เดิม + ข้ามรหัสที่มีแล้ว → ไม่ซ้ำแม้คิวมีเหตุการณ์นี้อยู่
   var st = runLocked_(8000, function () {
-    if (!queued) { __logBuffer = [ev]; flushLog_(); } // คิวใช้ไม่ได้ → เขียนตรงแต่ยังอยู่ใต้ Lock
+    if (!queued) appendAuditEventsOnce_([ev]);
     return drainAuditQueue_();
   });
   if (st.busy) {
@@ -238,7 +240,7 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.1';
+var APP_VERSION = '1.2.2';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
@@ -543,7 +545,7 @@ var SCHEMA = {
       ['Last Error', 'id', 'ข้อผิดพลาดล่าสุดระหว่างเขียน', 'SYS'],
       ['Result', 'json', 'ผลลัพธ์ที่ตอบกลับฟอร์ม (ใช้ตอบคำขอซ้ำ)', 'SYS'],
       ['Payload', 'json', 'ข้อมูลที่จะเขียนทั้งหมดของคำขอ (ลบเมื่อทำครบ)', 'SYS'],
-      ['Fingerprint', 'id', 'ลายนิ้วมือข้อมูลคำขอ (SHA-256 ของคำสั่ง + ข้อมูลธุรกิจที่ normalize แล้ว) — Request ID เดิมต้องมีข้อมูลตรงกันจึงตอบผลเดิม ไม่ตรง = ปฏิเสธ (v1.2.1)', 'SYS']
+      ['Fingerprint', 'id', 'ลายนิ้วมือข้อมูลคำขอ (SHA-256 ของคำสั่ง + ข้อมูลธุรกิจที่ normalize แล้ว) — Request ID เดิมต้องมีข้อมูลตรงกันจึงตอบผลเดิม ไม่ตรง = ปฏิเสธ (v1.2.1) · รูปแบบ v2: แยก “ไม่ส่งฟิลด์” กับ “ส่งค่าว่าง” (v1.2.2) · ค่า v1: = รุ่นก่อน ถือเป็นหลักฐานรุ่นเก่า', 'SYS']
     ]
   }
 };
@@ -2507,7 +2509,7 @@ function logDiff_(action, entity, entityId, rowObj, changes, reason, skipKeys) {
   }
 }
 
-/** ดึงแถว Change Log ที่รอเขียน พร้อมออกรหัส LOG- (ต้องเรียกภายใต้ Lock) */
+/** ดึงแถว Change Log ที่รอเขียน พร้อมออกรหัส LOG- ให้แถวที่ยังไม่มีรหัส (ต้องเรียกภายใต้ Lock) */
 function takeLogRows_() {
   if (!__logBuffer.length) return [];
   // ไม่อ่าน Change Log ทั้งแท็บ (อาจยาวมาก) — ใช้ตัวนับ + ตรวจรหัสแถวสุดท้าย
@@ -2518,7 +2520,8 @@ function takeLogRows_() {
     var lastId = str_(tb.sh.getRange(last, tb.col.logId + 1).getValue());
     if (lastId) existing[lastId] = true;
   }
-  var rows = __logBuffer.map(function (e) { e.logId = nextId_('LOG-', 6, existing); return e; });
+  // แถวที่มีรหัสคงที่อยู่แล้ว (เช่น เหตุการณ์ LOG-M… ของการแก้ไขตรง) ใช้รหัสเดิม · แถวปกติที่ยังไม่มีรหัสออกรหัส LOG- ใหม่ตามเดิม (v1.2.2)
+  var rows = __logBuffer.map(function (e) { if (!e.logId) e.logId = nextId_('LOG-', 6, existing); return e; });
   __logBuffer = [];
   return rows;
 }
@@ -2576,35 +2579,41 @@ function jDec_(v) {
 function shortUid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
 function shortErr_(e) { var s = (e && e.message) ? e.message : String(e); return s.length > 300 ? s.slice(0, 300) + '…' : s; }
 
-/* ---------------- ลายนิ้วมือของคำขอ (v1.2.1) ----------------
+/* ---------------- ลายนิ้วมือของคำขอ (v1.2.1 · รูปแบบ v2 ตั้งแต่ v1.2.2) ----------------
  * Request ID เดิมจะได้ผลเดิมก็ต่อเมื่อ “คำสั่ง + ข้อมูลธุรกิจ” ตรงกันจริง (เช่น ประเภท งาน จำนวน ลูกค้า วันที่ รายการสินค้า)
- * ไม่นับ metadata ของฟอร์ม (requestId, cardJobId) · normalize: ตัดช่องว่าง, ตัวเลขในรูปข้อความ = ตัวเลข,
- * ค่าว่าง/false/ไม่ส่ง = เท่ากัน, ไม่สนลำดับชื่อฟิลด์ (ลำดับรายการใน array ยังมีผล เช่น ลำดับรายการสินค้า)
+ * ไม่นับ metadata ของฟอร์ม (requestId, cardJobId) · ไม่สนลำดับชื่อฟิลด์ (ลำดับรายการใน array ยังมีผล เช่น ลำดับรายการสินค้า)
+ * normalize เฉพาะสิ่งที่เท่ากันจริง: ตัดช่องว่างหัวท้าย · ข้อความที่เป็นตัวเลขล้วน (ไม่มีศูนย์นำหน้า) = ตัวเลข · null = ค่าว่าง ''
+ * v2 (v1.2.2): “ไม่ส่งฟิลด์” ต่างจาก “ส่งค่าว่าง/false” — หลายคำสั่งแยกความหมายนี้ (เช่น แก้ใบสั่งผลิต: ไม่ส่ง soRef = คงเดิม,
+ *   soRef '' = ล้างค่า) จึงเก็บการมีฟิลด์ไว้ในลายนิ้วมือ · v1 (v1.2.1) ทิ้งค่าว่าง/false จนแยกเจตนาไม่ได้ → ถือเป็นหลักฐานรุ่นเก่า
+ *   (ยืนยันไม่ได้ว่าเป็นข้อมูลชุดเดียวกัน → ไม่บันทึก ไม่ตอบสำเร็จ) ดู requestMatch_
  */
+var FP_VERSION = 'v2';
 var FP_IGNORE_KEYS = { requestId: true, cardJobId: true };
 function canonical_(v) {
-  if (v === null || v === undefined) return undefined;
+  if (v === undefined) return undefined;          // ไม่ส่งฟิลด์ → ไม่มีในลายนิ้วมือ
+  if (v === null) return '';                      // null = ส่งค่าว่าง (ยังถือว่ามีฟิลด์)
   if (isDate_(v)) return toInputDT_(v);
-  if (Array.isArray(v)) return v.map(function (x) { var c = canonical_(x); return c === undefined ? null : c; });
+  if (Array.isArray(v)) return v.map(function (x) { var c = canonical_(x); return c === undefined ? '' : c; });
   if (typeof v === 'object') {
-    var o = {}, keys = Object.keys(v).sort(), n = 0;
+    var o = {}, keys = Object.keys(v).sort();
     for (var i = 0; i < keys.length; i++) {
       if (FP_IGNORE_KEYS[keys[i]]) continue;
       var c = canonical_(v[keys[i]]);
-      if (c !== undefined) { o[keys[i]] = c; n++; }
+      if (c !== undefined) o[keys[i]] = c;
     }
-    return n ? o : undefined;
+    return o;
   }
-  if (typeof v === 'string') { var s = v.trim(); if (!s) return undefined; return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(s) ? Number(s) : s; }
-  if (typeof v === 'number') return isFinite(v) ? v : undefined;
-  if (typeof v === 'boolean') return v ? true : undefined;
+  if (typeof v === 'string') { var s = v.trim(); return /^-?(0|[1-9]\d*)(\.\d+)?$/.test(s) ? Number(s) : s; }
+  if (typeof v === 'number') return isFinite(v) ? v : String(v);
+  if (typeof v === 'boolean') return v;           // false ≠ ไม่ส่งฟิลด์
   return String(v);
 }
 function requestFingerprint_(name, p) {
-  var json = JSON.stringify({ action: name, data: canonical_(p || {}) || {} });
+  var json = JSON.stringify({ action: name, data: canonical_(p || {}) });
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, json, Utilities.Charset.UTF_8);
-  return 'v1:' + bytes.map(function (b) { var h = (b < 0 ? b + 256 : b).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
+  return FP_VERSION + ':' + bytes.map(function (b) { var h = (b < 0 ? b + 256 : b).toString(16); return h.length < 2 ? '0' + h : h; }).join('');
 }
+function fpVersion_(fp) { var m = /^(v\d+):/.exec(String(fp || '')); return m ? m[1] : ''; }
 
 /** สิ่งที่คำขออ้างถึง (แสดงในบันทึกคำขอ) */
 function targetOf_(p) {
@@ -2721,9 +2730,11 @@ function lookupRequest_(rid, J) {
   for (var m = 0; m < out.length; m++) if (str_(out[m].requestId) === rid) return { status: 'DONE', legacy: true, from: 'legacy-transaction' };
   return null;
 }
-/** 'same' = คำสั่งและข้อมูลตรงกัน · 'conflict' = ข้อมูลต่างกัน · 'legacy' = หลักฐานรุ่นเก่าไม่มีลายนิ้วมือ */
+/** 'same' = คำสั่งและข้อมูลตรงกัน · 'conflict' = ข้อมูลต่างกัน · 'legacy' = หลักฐานรุ่นเก่า (ไม่มีลายนิ้วมือ หรือลายนิ้วมือรุ่นก่อน v2) */
 function requestMatch_(prev, name, fp) {
   if (prev.legacy || !prev.fp) return 'legacy';
+  // ลายนิ้วมือรุ่นอื่น (v1 ของ v1.2.1 ทิ้งค่าว่าง/false) เทียบกับรุ่นปัจจุบันไม่ได้ → ไม่ถือว่าตรงกันโดยไม่มีหลักฐาน
+  if (fpVersion_(prev.fp) !== fpVersion_(fp)) return 'legacy';
   return prev.fp === fp && prev.action === name ? 'same' : 'conflict';
 }
 
@@ -2792,17 +2803,36 @@ function pendingAuditEvents_() {
   out.sort(function (a, b) { return (toLM_(a.timestamp) || 0) - (toLM_(b.timestamp) || 0) || (a._key < b._key ? -1 : 1); });
   return out;
 }
+/** เหตุการณ์นี้อยู่ในคิวถาวรแล้วหรือไม่ (ใช้ตรวจซ้ำเมื่อเขียนคิวแล้วได้ error — การเขียนอาจสำเร็จไปแล้ว) */
+function auditEventQueued_(logId) {
+  try { return !!PropertiesService.getDocumentProperties().getProperty(AUDITQ_PREFIX + logId); } catch (e) { return false; }
+}
+/**
+ * เขียนเหตุการณ์ประวัติด้วย “รหัสคงที่ของเหตุการณ์เอง” เฉพาะรหัสที่ยังไม่มีใน LOG_Changes (ต้องถือ Lock)
+ * ใช้ร่วมกันทั้งทางคิว (drain) และทางสำรอง (คิวใช้ไม่ได้) → เหตุการณ์เดียวกันมีแถวเดียวเสมอ (v1.2.2)
+ */
+function appendAuditEventsOnce_(events) {
+  if (__lockDepth <= 0) throw new Error('ภายในระบบ: appendAuditEventsOnce_ ต้องเรียกภายใต้ Document Lock');
+  if (!events.length) return 0;
+  var c = jKeys_({}, 'changelog'), seen = {};
+  var todo = events.filter(function (r) {
+    if (!r.logId) r.logId = newAuditEventId_();
+    if (c.keys[r.logId] || seen[r.logId]) return false;
+    seen[r.logId] = true;
+    return true;
+  });
+  if (todo.length) appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
+  return todo.length;
+}
 /** เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว */
 function drainAuditQueue_() {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: drainAuditQueue_ ต้องเรียกภายใต้ Document Lock');
   var q = pendingAuditEvents_();
   if (!q.length) return 0;
-  var c = jKeys_({}, 'changelog');
-  var todo = q.filter(function (r) { return !c.keys[r.logId]; });
-  if (todo.length) appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
+  var n = appendAuditEventsOnce_(q);
   var props = PropertiesService.getDocumentProperties();
   q.forEach(function (r) { props.deleteProperty(r._key); });
-  return todo.length;
+  return n;
 }
 /** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า) */
 function drainAuditQueueSafe_() { try { return drainAuditQueue_(); } catch (e) { return -1; } }

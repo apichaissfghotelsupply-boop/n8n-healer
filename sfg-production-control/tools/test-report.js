@@ -10,11 +10,12 @@ const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'tes
 const REG = rd('regressions-after.json'), REGD = rd('regressions-dist.json'), UI = rd('ui-after.json'), UID = rd('ui-dist.json'), TD = rd('test-results-dist.json');
 const R2 = rd('regressions-r2-after.json'), R2D = rd('regressions-r2-dist.json');
 const R3 = rd('regressions-r3-after.json'), R3D = rd('regressions-r3-dist.json'), UI3 = rd('ui-r3-after.json'), UI3D = rd('ui-r3-dist.json');
+const R4 = rd('regressions-r4-after.json'), R4D = rd('regressions-r4-dist.json'), UI4 = rd('ui-r4-after.json'), UI4D = rd('ui-r4-dist.json');
 let KIT = null, KITX = null;
-try { KIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'after-v1.2.1', 'latest-review-results.json'), 'utf8')); KITX = fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'after-v1.2.1', 'exit-code.txt'), 'utf8').trim(); } catch (e) { KIT = null; }
+try { KIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'after-v1.2.2', 'latest-review-results.json'), 'utf8')); KITX = fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'after-v1.2.2', 'exit-code.txt'), 'utf8').trim(); } catch (e) { KIT = null; }
 const ver = /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
 const s2 = (x) => !x ? 'ไม่มีผล (NOT RUN)' : (!x.summary.PASS && x.summary['NOT RUN']) ? '⏭ NOT RUN' : x.summary.PASS + ' ผ่าน · ' + (x.summary.FAIL || 0) + ' ไม่ผ่าน' + (x.checks ? ' · จุดตรวจ ' + x.passed + '/' + x.checks : '');
-const kitRow = KIT ? (KITX === '0' ? '✅ ' : '❌ ') + 'exit ' + KITX + ' · ' + KIT.suites.map((x) => x.name + ' ' + (x.exitCode === 0 ? '✓' : '✗')).join(' · ') + ' · รันเมื่อ ' + KIT.runAt + ' (รายละเอียดก่อน–หลังใน FIX_REPORT.md)' : '⏭ ไม่มีผล (NOT RUN)';
+const kitRow = KIT ? (KITX === '0' ? '✅ ' : '❌ ') + 'exit ' + KITX + ' · ' + KIT.suites.map((x) => x.name + ' ' + (x.status || (x.exitCode === 0 ? 'PASS' : 'FAIL'))).join(' · ') + ' · รันเมื่อ ' + KIT.runAt + ' (รายละเอียดก่อน–หลังใน FIX_REPORT.md)' : '⏭ ไม่มีผล (NOT RUN)';
 
 const icon = { PASS: '✅ ผ่าน', FAIL: '❌ ไม่ผ่าน', 'NOT RUN': '⏭ ไม่ได้รัน' };
 const req = R.results.filter((r) => /^T\d+$/.test(r.id));
@@ -34,7 +35,9 @@ let md = `# TEST RESULTS — SFG Production Planning & Control v${ver}
 |---|---|
 | **Logic + การทำงานครบวงจรในเครื่อง** (Node.js + Mock ของ Apps Script) | ${R.summary.PASS} กรณีผ่าน · ${R.summary.FAIL || 0} ไม่ผ่าน · จุดตรวจ ${checks - failedChecks}/${checks} ผ่าน |
 | **15 กรณีตามข้อกำหนด** | ${req.filter((r) => r.status === 'PASS').length}/15 ผ่าน · ${req.filter((r) => r.status === 'NOT RUN').length} ไม่ได้รัน (T15 ต้องใช้ Google Sheets จริง) |
-| **ชุดตรวจจริงของผู้ตรวจรอบ 3** (\`run-review.js\` จาก sfg-production-v1.2-review-20261127) | ${kitRow} |
+| **ชุดตรวจ v1.2.1 ของผู้ตรวจ** (\`run-review.js\` จาก sfg-production-v1.2.1-review-20261127 — baseline ชุด v1.2 เดิม 10 ชุดย่อย + request + audit) | ${kitRow} |
+| **ชุดเพิ่มของ Claude รอบ 4** (\`run-regressions-r4.js\` — ลายนิ้วมือ v2 / รหัสคงที่ของประวัติการแก้ไขตรง · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R4)} · dist: ${s2(R4D)} |
+| **ฟอร์ม Chromium รอบ 4** (\`run-ui-tests-r4.js\` — คำขอไม่แน่นอนหลายงาน + แถบเตือนรายการค้าง) | src: ${s2(UI4)} · dist: ${s2(UI4D)} |
 | **ชุดเพิ่มของ Claude รอบ 3** (\`run-regressions-r3.js\` — legacy / normalize / คิวประวัติ / flush · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R3)} · dist: ${s2(R3D)} |
 | **ฟอร์ม Chromium รอบ 3** (\`run-ui-tests-r3.js\` — ลองรายการเดิมซ้ำ / conflict / บันทึกเป็นรายการใหม่) | src: ${s2(UI3)} · dist: ${s2(UI3D)} |
 | **ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2** (\`run-regressions-r2.js\` — เขียนจากคำอธิบายในรายงาน ไม่ใช่ชุดตรวจต้นฉบับ) | src: ${s2(R2)} · dist: ${s2(R2D)} |
@@ -68,7 +71,9 @@ function block(list) {
   return s;
 }
 md += block(req) + '## ผลรายกรณี — กรณีเสริม\n\n' + block(extra);
-if (R3) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 3 (src)\n\nประกอบชุดตรวจจริงของผู้ตรวจ (ไม่ใช้แทน) · ผลของชุดเดียวกันบน v1.2.0 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 6.1\n\n' + block(R3.results);
+if (R4) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 4 (src)\n\nประกอบชุดตรวจ v1.2.1 ของผู้ตรวจ (ไม่ใช้แทน) · ผลของชุดเดียวกันบน v1.2.1 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 6.1\n\n' + block(R4.results);
+if (UI4) md += '## ผลรายกรณี — ฟอร์ม Chromium รอบ 4 (src)\n\n' + block(UI4.results);
+if (R3) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 3 (src)\n\nประกอบชุดตรวจจริงของผู้ตรวจ (ไม่ใช้แทน) · ผลของชุดเดียวกันบน v1.2.0 อยู่ใน evidence/history/v1.2.1/FIX_REPORT_v1.2.1.md ข้อ 6.1\n\n' + block(R3.results);
 if (UI3) md += '## ผลรายกรณี — ฟอร์ม Chromium รอบ 3 (src)\n\n' + block(UI3.results);
 if (R2) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2 (src)\n\nเขียนจากคำอธิบายในรายงานรอบ 2 (ชุดตรวจต้นฉบับรอบ 2 ไม่ได้มาถึงในตอนนั้น) · RISK1b ปรับตามข้อกำหนดรอบ 3 (ดู FIX_REPORT.md ข้อ 5)\n\n' + block(R2.results);
 if (REG) md += '## ผลรายกรณี — ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (หลังแก้, src)\n\n' + block(REG.results);

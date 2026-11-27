@@ -81,7 +81,8 @@ test('R3-L3', 'P2', 'แท็บ SYS_Requests จาก v1.2.0 (ยังไม
   const hdr2 = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   ok(r1.ok && hdr2.indexOf('Fingerprint') >= 0, 'บันทึกได้ และมีคอลัมน์ Fingerprint กลับมา');
   const head = C.readJournal_().heads.filter((x) => x.head.requestId === 'L3')[0];
-  ok(head && /^v1:[0-9a-f]{64}$/.test(String(head.head.fingerprint)), 'เก็บลายนิ้วมือ SHA-256 ใน Journal: ' + (head && head.head.fingerprint));
+  // v1.2.2: รูปแบบลายนิ้วมือเปลี่ยนเป็น v2 (แยก “ไม่ส่งฟิลด์” กับ “ส่งค่าว่าง”) — ผลที่คาดหวังเหมือนเดิม: มีคอลัมน์ + เก็บ SHA-256 + ส่งซ้ำได้ผลเดิม
+  ok(head && /^v2:[0-9a-f]{64}$/.test(String(head.head.fingerprint)), 'เก็บลายนิ้วมือ SHA-256 ใน Journal: ' + (head && head.head.fingerprint));
   clearCache(C);
   const r2 = C.sfgCreateOrder(plain(p));
   ok(r2.ok && r2.duplicate === true && r2.pdnId === r1.pdnId, 'ส่งซ้ำหลังล้าง cache ได้ผลเดิม');

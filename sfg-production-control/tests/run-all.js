@@ -4,7 +4,8 @@
  *   2) ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 1 (run-regressions.js)
  *   3) ชุดทำซ้ำปัญหาจากรายงานตรวจรอบ 2 (run-regressions-r2.js)
  *   4) ชุดเพิ่มของ Claude รอบ 3 — Request ID/ลายนิ้วมือ และคิวประวัติการแก้ไขตรง (run-regressions-r3.js)
- *   5) ชุดทดสอบฟอร์มในเบราว์เซอร์ (run-ui-tests.js และ run-ui-tests-r3.js — ต้องมี Playwright/Chromium)
+ *   5) ชุดเพิ่มของ Claude รอบ 4 — ลายนิ้วมือ v2 และรหัสคงที่ของประวัติการแก้ไขตรง (run-regressions-r4.js)
+ *   6) ชุดทดสอบฟอร์มในเบราว์เซอร์ (run-ui-tests.js, run-ui-tests-r3.js, run-ui-tests-r4.js — ต้องมี Playwright/Chromium)
  *
  * v1.2.1: ตัดสินผลจาก “การรันครั้งนี้” เท่านั้น
  *   - ลบไฟล์ JSON ผลลัพธ์ของชุดนั้นก่อนรันทุกครั้ง แล้วอ่านเฉพาะไฟล์ที่ถูกเขียนใหม่ (runAt หลังเวลาเริ่ม)
@@ -22,16 +23,18 @@ const OUT = path.join(__dirname, 'output');
 fs.mkdirSync(OUT, { recursive: true });
 
 const targets = [
-  { name: 'src', dir: path.join(ROOT, 'src'), labels: { tests: '', reg: 'after', r2: 'after', r3: 'after', ui: 'after', ui3: 'after' } },
-  { name: 'dist', dir: path.join(ROOT, 'dist'), labels: { tests: 'dist', reg: 'dist', r2: 'dist', r3: 'dist', ui: 'dist', ui3: 'dist' } }
+  { name: 'src', dir: path.join(ROOT, 'src'), labels: { tests: '', reg: 'after', r2: 'after', r3: 'after', r4: 'after', ui: 'after', ui3: 'after', ui4: 'after' } },
+  { name: 'dist', dir: path.join(ROOT, 'dist'), labels: { tests: 'dist', reg: 'dist', r2: 'dist', r3: 'dist', r4: 'dist', ui: 'dist', ui3: 'dist', ui4: 'dist' } }
 ];
 const suites = [
   { key: 'tests', file: 'run-tests.js', json: (l) => 'test-results' + (l ? '-' + l : '') + '.json' },
   { key: 'reg', file: 'run-regressions.js', json: (l) => 'regressions-' + l + '.json' },
   { key: 'r2', file: 'run-regressions-r2.js', json: (l) => 'regressions-r2-' + l + '.json' },
   { key: 'r3', file: 'run-regressions-r3.js', json: (l) => 'regressions-r3-' + l + '.json' },
+  { key: 'r4', file: 'run-regressions-r4.js', json: (l) => 'regressions-r4-' + l + '.json' },
   { key: 'ui', file: 'run-ui-tests.js', json: (l) => 'ui-' + l + '.json' },
-  { key: 'ui3', file: 'run-ui-tests-r3.js', json: (l) => 'ui-r3-' + l + '.json' }
+  { key: 'ui3', file: 'run-ui-tests-r3.js', json: (l) => 'ui-r3-' + l + '.json' },
+  { key: 'ui4', file: 'run-ui-tests-r4.js', json: (l) => 'ui-r4-' + l + '.json' }
 ];
 
 function verdict(r, sum, fresh) {

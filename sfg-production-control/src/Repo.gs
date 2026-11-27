@@ -252,7 +252,7 @@ function logDiff_(action, entity, entityId, rowObj, changes, reason, skipKeys) {
   }
 }
 
-/** ดึงแถว Change Log ที่รอเขียน พร้อมออกรหัส LOG- (ต้องเรียกภายใต้ Lock) */
+/** ดึงแถว Change Log ที่รอเขียน พร้อมออกรหัส LOG- ให้แถวที่ยังไม่มีรหัส (ต้องเรียกภายใต้ Lock) */
 function takeLogRows_() {
   if (!__logBuffer.length) return [];
   // ไม่อ่าน Change Log ทั้งแท็บ (อาจยาวมาก) — ใช้ตัวนับ + ตรวจรหัสแถวสุดท้าย
@@ -263,7 +263,8 @@ function takeLogRows_() {
     var lastId = str_(tb.sh.getRange(last, tb.col.logId + 1).getValue());
     if (lastId) existing[lastId] = true;
   }
-  var rows = __logBuffer.map(function (e) { e.logId = nextId_('LOG-', 6, existing); return e; });
+  // แถวที่มีรหัสคงที่อยู่แล้ว (เช่น เหตุการณ์ LOG-M… ของการแก้ไขตรง) ใช้รหัสเดิม · แถวปกติที่ยังไม่มีรหัสออกรหัส LOG- ใหม่ตามเดิม (v1.2.2)
+  var rows = __logBuffer.map(function (e) { if (!e.logId) e.logId = nextId_('LOG-', 6, existing); return e; });
   __logBuffer = [];
   return rows;
 }

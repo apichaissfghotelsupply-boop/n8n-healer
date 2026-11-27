@@ -1,7 +1,7 @@
 {
   "label": "dist",
   "src": "/home/user/n8n-healer/sfg-production-control/dist",
-  "runAt": "2026-11-27T04:48:00.790Z",
+  "runAt": "2026-11-27T06:40:10.400Z",
   "summary": {
     "PASS": 12,
     "FAIL": 0
@@ -58,7 +58,7 @@
         },
         {
           "ok": true,
-          "msg": "เก็บลายนิ้วมือ SHA-256 ใน Journal: v1:8cd1d3db2057af4e2fd51be3c71f61b17bfc2162fc4d1cc6a7eeec0b37bb5af1"
+          "msg": "เก็บลายนิ้วมือ SHA-256 ใน Journal: v2:8cd1d3db2057af4e2fd51be3c71f61b17bfc2162fc4d1cc6a7eeec0b37bb5af1"
         },
         {
           "ok": true,
