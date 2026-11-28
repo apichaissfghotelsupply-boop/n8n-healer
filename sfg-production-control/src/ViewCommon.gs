@@ -272,10 +272,13 @@ function renderView_(name, m) {
 function refreshAll_() {
   return withLock_(function () {
     var note = '';
-    try {
-      var rec = recoverPendingRequests_();
-      if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
-    } catch (e) { note = ' · ⚠ ' + e.message; }
+    // v1.2.4: ทำคำขอค้าง (ข้อมูลธุรกิจ) ต่อเฉพาะเมื่อรูปแบบคอลัมน์ข้อความพร้อม — ไม่พร้อมให้เลื่อนไปรอบถัดไป (คำขอยังค้างใน Journal)
+    if (columnFormatsReady_()) {
+      try {
+        var rec = recoverPendingRequests_();
+        if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
+      } catch (e) { note = ' · ⚠ ' + e.message; }
+    } else note = ' · ⚠ ยังเตรียมรูปแบบคอลัมน์ข้อความไม่สำเร็จ — เลื่อนการทำรายการค้างไปครั้งถัดไป';
     var aud = drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
     if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
     else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว)';

@@ -1,7 +1,7 @@
 {
   "label": "after",
   "src": "/home/user/n8n-healer/sfg-production-control/src",
-  "runAt": "2026-11-27T07:19:23.132Z",
+  "runAt": "2026-11-28T11:29:23.569Z",
   "summary": {
     "PASS": 12,
     "FAIL": 0

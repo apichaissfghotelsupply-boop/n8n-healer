@@ -1,0 +1,25 @@
+{
+  "reviewKitV123": {
+    "file": "sfg-production-v1.2.3-review-20261128.zip",
+    "sha256": "8c0e6bed9b352b6b25fb8fab0d35452ca4f7f28d04e4802dc42438928315838d",
+    "check": "checks/migration-format.cjs"
+  },
+  "docNumberKitV122": {
+    "file": "sfg-production-v1.2.2-review-20261127.zip",
+    "sha256": "4da3ede277295b593b797941967e9b641879392da5a60100a093f8dce34e3db2",
+    "check": "checks/check-text-order-reference.cjs",
+    "bundledIn": "sfg-production-v1.2.3-review-20261128.zip/baseline/"
+  },
+  "baselineKitV121": {
+    "file": "sfg-production-v1.2.1-review-20261127.zip",
+    "sha256": "4696065a257e063675b63d1b9d561696821263206150aad6982efcb2acebda85",
+    "runner": "run-review.js",
+    "bundledIn": "sfg-production-v1.2.2-review-20261127.zip/baseline/"
+  },
+  "baseZipV123": {
+    "file": "sfg-production-control-v1.2.3-review.zip",
+    "sha256": "4d24bcebbe2ddb3e8596a1ff7bff3f1768b488ba70539e044ff67dfd198101a4"
+  },
+  "node": "v22.23.5",
+  "collectedAt": "2026-11-28T11:30:25.750Z"
+}

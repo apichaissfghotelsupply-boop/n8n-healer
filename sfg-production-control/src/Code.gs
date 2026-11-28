@@ -83,6 +83,7 @@ function logSheetEdit_(e, sh) {
   // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
   //    ทางสำรอง (คิวใช้ไม่ได้จริง) ใช้ตัวเขียนเดียวกับ drain: รหัส LOG-M… เดิม + ข้ามรหัสที่มีแล้ว → ไม่ซ้ำแม้คิวมีเหตุการณ์นี้อยู่
   var st = runLocked_(8000, function () {
+    columnFormatsReady_(); // v1.2.4: เตรียมรูปแบบคอลัมน์ข้อความก่อนเขียน Log (ไม่สำเร็จก็ยังเขียน — ประวัติต้องไม่หาย)
     if (!queued) appendAuditEventsOnce_([ev]);
     return drainAuditQueue_();
   });

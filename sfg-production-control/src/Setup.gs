@@ -27,11 +27,18 @@ function applyColumnFormats_(t, sh, header, fromRow, n) {
 }
 /**
  * ไฟล์ที่ติดตั้งก่อน v1.2.3 และยังไม่ได้รัน ติดตั้ง/ซ่อมโครงสร้าง หลังอัปเกรด: ปรับรูปแบบคอลัมน์ของทุกตารางครั้งเดียว
- * ก่อนคำสั่งแรกเขียนข้อมูล (เรียกภายใต้ Lock) — เปลี่ยนเฉพาะรูปแบบการแสดง/การตีความค่าใหม่ ไม่แก้ค่าที่มีอยู่
+ * ก่อนเขียนข้อมูลที่ขึ้นกับรูปแบบคอลัมน์ (เรียกภายใต้ Lock) — เปลี่ยนเฉพาะรูปแบบการตีความค่าใหม่ ไม่แก้ค่าที่มีอยู่
+ * v1.2.4: อ่าน COLUMN_FORMAT_VERSION ไม่ได้ = “ไม่รู้สถานะ” → ปรับรูปแบบซ้ำ (ทำซ้ำได้ปลอดภัย) แทนการข้ามไป
+ *         ปรับรูปแบบไม่สำเร็จ = throw — ผู้เรียกต้องหยุดก่อนเขียนข้อมูล (runAction_ แจ้งผู้ใช้ ลองใหม่ด้วยรหัสเดิมได้)
+ *         บันทึก flag ไม่สำเร็จไม่ถือเป็นความผิดพลาด (ครั้งถัดไปแค่ปรับรูปแบบซ้ำ)
  */
 function ensureColumnFormats_() {
-  var props = PropertiesService.getDocumentProperties();
-  if (num_(props.getProperty('COLUMN_FORMAT_VERSION')) >= COLUMN_FORMAT_VERSION) return false;
+  var props = null, have = null;
+  try {
+    props = PropertiesService.getDocumentProperties();
+    have = num_(props.getProperty('COLUMN_FORMAT_VERSION'));
+  } catch (e) { have = null; }
+  if (have !== null && have >= COLUMN_FORMAT_VERSION) return false;
   for (var t in SCHEMA) {
     var sh = ss_().getSheetByName(SCHEMA[t].sheet);
     if (!sh) continue;
@@ -39,8 +46,12 @@ function ensureColumnFormats_() {
     var header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
     applyColumnFormats_(t, sh, header, 2, Math.max(1, sh.getMaxRows() - 1));
   }
-  props.setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION));
+  try { (props || PropertiesService.getDocumentProperties()).setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION)); } catch (e2) { /* ครั้งถัดไปปรับรูปแบบซ้ำ */ }
   return true;
+}
+/** สำหรับเส้นทางที่ไม่ใช่คำสั่งจากฟอร์ม (รีเฟรช / แก้ไขตรงในชีต): true = รูปแบบคอลัมน์พร้อมสำหรับข้อมูลที่ขึ้นกับรูปแบบ */
+function columnFormatsReady_() {
+  try { ensureColumnFormats_(); return true; } catch (e) { return false; }
 }
 
 var DEFAULT_STANDARDS = [

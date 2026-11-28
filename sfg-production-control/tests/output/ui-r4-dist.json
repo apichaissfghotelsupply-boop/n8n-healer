@@ -1,7 +1,7 @@
 {
   "label": "dist",
   "src": "/home/user/n8n-healer/sfg-production-control/dist",
-  "runAt": "2026-11-27T07:19:53.276Z",
+  "runAt": "2026-11-28T11:30:04.201Z",
   "summary": {
     "PASS": 2,
     "FAIL": 0

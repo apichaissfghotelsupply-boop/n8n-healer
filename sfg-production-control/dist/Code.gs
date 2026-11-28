@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.3
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.4
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -91,6 +91,7 @@ function logSheetEdit_(e, sh) {
   // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
   //    ทางสำรอง (คิวใช้ไม่ได้จริง) ใช้ตัวเขียนเดียวกับ drain: รหัส LOG-M… เดิม + ข้ามรหัสที่มีแล้ว → ไม่ซ้ำแม้คิวมีเหตุการณ์นี้อยู่
   var st = runLocked_(8000, function () {
+    columnFormatsReady_(); // v1.2.4: เตรียมรูปแบบคอลัมน์ข้อความก่อนเขียน Log (ไม่สำเร็จก็ยังเขียน — ประวัติต้องไม่หาย)
     if (!queued) appendAuditEventsOnce_([ev]);
     return drainAuditQueue_();
   });
@@ -240,7 +241,7 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.3';
+var APP_VERSION = '1.2.4';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
@@ -3075,11 +3076,18 @@ function applyColumnFormats_(t, sh, header, fromRow, n) {
 }
 /**
  * ไฟล์ที่ติดตั้งก่อน v1.2.3 และยังไม่ได้รัน ติดตั้ง/ซ่อมโครงสร้าง หลังอัปเกรด: ปรับรูปแบบคอลัมน์ของทุกตารางครั้งเดียว
- * ก่อนคำสั่งแรกเขียนข้อมูล (เรียกภายใต้ Lock) — เปลี่ยนเฉพาะรูปแบบการแสดง/การตีความค่าใหม่ ไม่แก้ค่าที่มีอยู่
+ * ก่อนเขียนข้อมูลที่ขึ้นกับรูปแบบคอลัมน์ (เรียกภายใต้ Lock) — เปลี่ยนเฉพาะรูปแบบการตีความค่าใหม่ ไม่แก้ค่าที่มีอยู่
+ * v1.2.4: อ่าน COLUMN_FORMAT_VERSION ไม่ได้ = “ไม่รู้สถานะ” → ปรับรูปแบบซ้ำ (ทำซ้ำได้ปลอดภัย) แทนการข้ามไป
+ *         ปรับรูปแบบไม่สำเร็จ = throw — ผู้เรียกต้องหยุดก่อนเขียนข้อมูล (runAction_ แจ้งผู้ใช้ ลองใหม่ด้วยรหัสเดิมได้)
+ *         บันทึก flag ไม่สำเร็จไม่ถือเป็นความผิดพลาด (ครั้งถัดไปแค่ปรับรูปแบบซ้ำ)
  */
 function ensureColumnFormats_() {
-  var props = PropertiesService.getDocumentProperties();
-  if (num_(props.getProperty('COLUMN_FORMAT_VERSION')) >= COLUMN_FORMAT_VERSION) return false;
+  var props = null, have = null;
+  try {
+    props = PropertiesService.getDocumentProperties();
+    have = num_(props.getProperty('COLUMN_FORMAT_VERSION'));
+  } catch (e) { have = null; }
+  if (have !== null && have >= COLUMN_FORMAT_VERSION) return false;
   for (var t in SCHEMA) {
     var sh = ss_().getSheetByName(SCHEMA[t].sheet);
     if (!sh) continue;
@@ -3087,8 +3095,12 @@ function ensureColumnFormats_() {
     var header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
     applyColumnFormats_(t, sh, header, 2, Math.max(1, sh.getMaxRows() - 1));
   }
-  props.setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION));
+  try { (props || PropertiesService.getDocumentProperties()).setProperty('COLUMN_FORMAT_VERSION', String(COLUMN_FORMAT_VERSION)); } catch (e2) { /* ครั้งถัดไปปรับรูปแบบซ้ำ */ }
   return true;
+}
+/** สำหรับเส้นทางที่ไม่ใช่คำสั่งจากฟอร์ม (รีเฟรช / แก้ไขตรงในชีต): true = รูปแบบคอลัมน์พร้อมสำหรับข้อมูลที่ขึ้นกับรูปแบบ */
+function columnFormatsReady_() {
+  try { ensureColumnFormats_(); return true; } catch (e) { return false; }
 }
 
 var DEFAULT_STANDARDS = [
@@ -3381,8 +3393,11 @@ function runAction_(name, p, fn) {
     var result = withLock_(function () {
       clearTableCache_();
       __logBuffer = [];
-      // 0) ไฟล์ที่อัปเกรดแล้วยังไม่รัน Setup: ปรับรูปแบบคอลัมน์ข้อความครั้งเดียวก่อนเขียน (เลขอ้างอิงไม่เสียศูนย์นำหน้า) — ล้มเหลวไม่ขวางคำสั่ง
-      try { ensureColumnFormats_(); } catch (fe) { /* ลองใหม่ในคำสั่งถัดไป */ }
+      // 0) ไฟล์ที่อัปเกรดแล้วยังไม่รัน Setup: ปรับรูปแบบคอลัมน์ข้อความก่อนเขียน (เลขอ้างอิงไม่เสียศูนย์นำหน้า)
+      //    v1.2.4: รับประกันรูปแบบไม่ได้ = หยุดก่อนเขียนข้อมูลใด ๆ (รวมการทำคำขอค้าง) แล้วแจ้งผู้ใช้ — ลองใหม่ด้วยรหัสเดิมได้ ไม่เกิดรายการซ้ำ
+      try { ensureColumnFormats_(); } catch (fe) {
+        fail_('ยังบันทึกไม่ได้: ระบบเตรียมรูปแบบคอลัมน์ข้อความไม่สำเร็จ (' + shortErr_(fe) + ') — ยังไม่มีข้อมูลใดถูกบันทึก · กดบันทึกอีกครั้งได้ (ใช้รายการเดิม ไม่เกิดรายการซ้ำ)');
+      }
       // 1) คำขอที่ค้างจากครั้งก่อน (ของใครก็ได้) ต้องถูกทำให้ครบก่อน — ไม่บันทึกทับข้อมูลครึ่ง ๆ กลาง ๆ
       var J = readJournal_();
       recovered = recoverPendingRequests_(J);
@@ -4982,10 +4997,13 @@ function renderView_(name, m) {
 function refreshAll_() {
   return withLock_(function () {
     var note = '';
-    try {
-      var rec = recoverPendingRequests_();
-      if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
-    } catch (e) { note = ' · ⚠ ' + e.message; }
+    // v1.2.4: ทำคำขอค้าง (ข้อมูลธุรกิจ) ต่อเฉพาะเมื่อรูปแบบคอลัมน์ข้อความพร้อม — ไม่พร้อมให้เลื่อนไปรอบถัดไป (คำขอยังค้างใน Journal)
+    if (columnFormatsReady_()) {
+      try {
+        var rec = recoverPendingRequests_();
+        if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
+      } catch (e) { note = ' · ⚠ ' + e.message; }
+    } else note = ' · ⚠ ยังเตรียมรูปแบบคอลัมน์ข้อความไม่สำเร็จ — เลื่อนการทำรายการค้างไปครั้งถัดไป';
     var aud = drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
     if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
     else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว)';
