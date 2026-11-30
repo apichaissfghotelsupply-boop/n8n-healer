@@ -1,0 +1,230 @@
+{
+  "target": "dist",
+  "cases": [
+    {
+      "case": "tail",
+      "count": 500,
+      "counters": {
+        "queueRejected": 500,
+        "formatRejected": 1500,
+        "readRejected": 0
+      },
+      "before": {
+        "count": 500,
+        "unique": 500,
+        "incorrect": 500,
+        "rawMarkers": 500,
+        "first": [
+          "LOG-MMX34NJ7Q20FC4A",
+          4567,
+          777,
+          1234
+        ],
+        "firstVisible": true,
+        "queue": 0
+      },
+      "after": [
+        {
+          "ok": true,
+          "count": 500,
+          "unique": 500,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NJ7Q20FC4A",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        },
+        {
+          "ok": true,
+          "count": 500,
+          "unique": 500,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NJ7Q20FC4A",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        },
+        {
+          "ok": true,
+          "count": 500,
+          "unique": 500,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NJ7Q20FC4A",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        },
+        {
+          "ok": true,
+          "count": 500,
+          "unique": 500,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NJ7Q20FC4A",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        }
+      ],
+      "pass": true
+    },
+    {
+      "case": "tail",
+      "count": 501,
+      "counters": {
+        "queueRejected": 501,
+        "formatRejected": 1503,
+        "readRejected": 0
+      },
+      "before": {
+        "count": 501,
+        "unique": 501,
+        "incorrect": 501,
+        "rawMarkers": 501,
+        "first": [
+          "LOG-MMX34NMGJAFF591",
+          4567,
+          777,
+          1234
+        ],
+        "firstVisible": true,
+        "queue": 0
+      },
+      "after": [
+        {
+          "ok": true,
+          "count": 501,
+          "unique": 501,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NMGJAFF591",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        },
+        {
+          "ok": true,
+          "count": 501,
+          "unique": 501,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NMGJAFF591",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        },
+        {
+          "ok": true,
+          "count": 501,
+          "unique": 501,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NMGJAFF591",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        },
+        {
+          "ok": true,
+          "count": 501,
+          "unique": 501,
+          "incorrect": 0,
+          "rawMarkers": 0,
+          "first": [
+            "LOG-MMX34NMGJAFF591",
+            "004567",
+            "000777",
+            "001234"
+          ],
+          "firstVisible": false,
+          "queue": 0
+        }
+      ],
+      "pass": true
+    },
+    {
+      "case": "readback mismatch",
+      "counters": {
+        "queueRejected": 1,
+        "formatRejected": 3,
+        "readRejected": 1
+      },
+      "changed": 1,
+      "before": {
+        "count": 1,
+        "unique": 1,
+        "incorrect": 1,
+        "rawMarkers": 1,
+        "first": [
+          "LOG-MMX34NQ5360A469",
+          4567,
+          777,
+          1234
+        ],
+        "firstVisible": true,
+        "queue": 1
+      },
+      "during": {
+        "count": 1,
+        "unique": 1,
+        "incorrect": 0,
+        "rawMarkers": 1,
+        "first": [
+          "LOG-MMX34NQ5360A469",
+          "004567",
+          "000777",
+          "001234"
+        ],
+        "firstVisible": true,
+        "queue": 1
+      },
+      "responseOk": true,
+      "after": {
+        "count": 1,
+        "unique": 1,
+        "incorrect": 0,
+        "rawMarkers": 0,
+        "first": [
+          "LOG-MMX34NQ5360A469",
+          "004567",
+          "000777",
+          "001234"
+        ],
+        "firstVisible": false,
+        "queue": 0
+      },
+      "pass": true
+    }
+  ]
+}

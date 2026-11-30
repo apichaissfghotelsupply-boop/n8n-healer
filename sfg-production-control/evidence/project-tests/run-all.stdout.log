@@ -9,6 +9,7 @@ src | run-regressions-r5.js | PASS | exit=0 | {"PASS":6,"FAIL":0}
 src | run-regressions-r6.js | PASS | exit=0 | {"PASS":6,"FAIL":0}
 src | run-regressions-r7.js | PASS | exit=0 | {"PASS":10,"FAIL":0}
 src | run-regressions-r8.js | PASS | exit=0 | {"PASS":9,"FAIL":0}
+src | run-regressions-r9.js | PASS | exit=0 | {"PASS":7,"FAIL":0}
 src | run-ui-tests.js | PASS | exit=0 | {"PASS":3,"FAIL":0}
 src | run-ui-tests-r3.js | PASS | exit=0 | {"PASS":3,"FAIL":0}
 src | run-ui-tests-r4.js | PASS | exit=0 | {"PASS":2,"FAIL":0}
@@ -21,9 +22,10 @@ dist | run-regressions-r5.js | PASS | exit=0 | {"PASS":6,"FAIL":0}
 dist | run-regressions-r6.js | PASS | exit=0 | {"PASS":6,"FAIL":0}
 dist | run-regressions-r7.js | PASS | exit=0 | {"PASS":10,"FAIL":0}
 dist | run-regressions-r8.js | PASS | exit=0 | {"PASS":9,"FAIL":0}
+dist | run-regressions-r9.js | PASS | exit=0 | {"PASS":7,"FAIL":0}
 dist | run-ui-tests.js | PASS | exit=0 | {"PASS":3,"FAIL":0}
 dist | run-ui-tests-r3.js | PASS | exit=0 | {"PASS":3,"FAIL":0}
 dist | run-ui-tests-r4.js | PASS | exit=0 | {"PASS":2,"FAIL":0}
 
-รวม: PASS 24 · FAIL 0 · ERROR 0 · NOT RUN 0
+รวม: PASS 26 · FAIL 0 · ERROR 0 · NOT RUN 0
 ✅ ผ่านทุกชุดทั้ง src และ dist (ผลจากการรันครั้งนี้)

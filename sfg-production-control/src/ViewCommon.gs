@@ -284,6 +284,7 @@ function refreshAll_() {
     // v1.2.6: drain ซ่อมแถวที่ทางสำรองบันทึกแบบลดระดับก่อน (ช่อง Entity ID / Old / New กลับเป็นข้อความตรงตามต้นทาง)
     var aud = drainAuditQueueSafe_();
     if (__auditRepaired > 0) note += ' · ซ่อมค่าข้อความของประวัติที่บันทึกแบบลดระดับ ' + __auditRepaired + ' รายการ'; // v1.2.6
+    if (aud >= 0 && __auditRepairPending > 0) note += ' · ยังรอซ่อม ' + __auditRepairPending + ' รายการ (ทำต่อเมื่อรีเฟรชหรือบันทึกครั้งถัดไป)'; // v1.2.7
     if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
     else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว' + (__auditDrainErr ? ': ' + __auditDrainErr : '') + ')';
     clearTableCache_();

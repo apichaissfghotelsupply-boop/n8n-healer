@@ -1,0 +1,2446 @@
+{
+  "runAt": "2026-11-30T10:30:22.897Z",
+  "node": "v22.23.5",
+  "target": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+  "liveGoogleSheetsTested": false,
+  "chromiumIncluded": false,
+  "suites": [
+    {
+      "name": "baseline-review-kit",
+      "status": "PASS",
+      "exitCode": 0,
+      "error": null,
+      "results": {
+        "runAt": "2026-11-30T10:30:22.927Z",
+        "node": "v22.23.5",
+        "target": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+        "liveGoogleSheetsTested": false,
+        "chromiumIncluded": false,
+        "suites": [
+          {
+            "name": "original-quantity",
+            "exitCode": 0,
+            "error": null,
+            "results": [
+              {
+                "name": "Q1 invalid receipt/close must leave all persistent quantities unchanged",
+                "status": "PASS"
+              },
+              {
+                "name": "Q2 voiding completed receipt must reopen outstanding job",
+                "status": "PASS"
+              },
+              {
+                "name": "Q3 negative intermediate receipt adjustment must preserve downstream conservation",
+                "status": "PASS"
+              },
+              {
+                "name": "Q4 VOID must not permit a negative individual cutting job",
+                "status": "PASS"
+              },
+              {
+                "name": "Q5 cancellation must reject outstanding WIP or permit settlement receipts",
+                "status": "PASS"
+              },
+              {
+                "name": "Q6 actual sewing start requires an actual available/sent batch",
+                "status": "PASS"
+              },
+              {
+                "name": "CONTROL repeated rework yields 100 accepted pieces, not 105 or 110",
+                "status": "PASS"
+              }
+            ]
+          },
+          {
+            "name": "original-runtime",
+            "exitCode": 0,
+            "error": null,
+            "results": [
+              {
+                "name": "Sidebar race: late reply for old selection changes displayed job, not submitted job ID",
+                "classification": "DEFECT",
+                "selectedJobId": "JOB-0002",
+                "displayedCard": "JOB-0002",
+                "loadedJobId": "JOB-0002",
+                "receiptPayload": {
+                  "jobId": "JOB-0002",
+                  "type": "RECEIVE",
+                  "qty": 10,
+                  "qcPass": 0,
+                  "qcFail": 0,
+                  "failReason": "",
+                  "date": "",
+                  "remark": "",
+                  "reason": "",
+                  "close": false
+                },
+                "bug": false
+              },
+              {
+                "name": "SaveSettings validates calendar after persisting setting, then discards audit buffer",
+                "classification": "DEFECT",
+                "response": {
+                  "ok": false,
+                  "message": "เวลาเริ่ม–เลิกงานไม่ถูกต้อง"
+                },
+                "before": "08:00",
+                "after": "08:00",
+                "logDelta": 0,
+                "bug": false
+              },
+              {
+                "name": "UpdateOrder commits header before rejecting line quantity change missing reason",
+                "classification": "DEFECT",
+                "response": {
+                  "ok": false,
+                  "message": "การแก้จำนวนสั่งต้องระบุเหตุผล"
+                },
+                "customerAfter": "Original customer",
+                "lineQtyAfter": 100,
+                "logDelta": 0,
+                "bug": false
+              },
+              {
+                "name": "SetReturnPlan removes previous schedule before date parse fails (server-validation test)",
+                "classification": "DEFECT",
+                "testBoundary": "server-boundary-malformed-payload",
+                "limitation": "Malformed date was supplied to the server function directly; normal browser date controls restrict this input.",
+                "jobId": "JOB-0008",
+                "response": {
+                  "ok": false,
+                  "message": "รูปแบบวันที่ไม่ถูกต้อง: invalid-date"
+                },
+                "before": 1,
+                "after": 1,
+                "logDelta": 0,
+                "bug": false
+              },
+              {
+                "name": "CreateOrder duplicate request after allowed cache eviction creates second PDN",
+                "classification": "DEFECT",
+                "first": {
+                  "message": "สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                  "pdnId": "PDN-6911-001",
+                  "ok": true,
+                  "warnings": [],
+                  "refresh": true
+                },
+                "retry": {
+                  "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                  "pdnId": "PDN-6911-001",
+                  "ok": true,
+                  "duplicate": true,
+                  "warnings": []
+                },
+                "orderCount": 1,
+                "bug": false
+              },
+              {
+                "name": "Sidebar refresh writes shared sheets without acquiring document lock",
+                "classification": "RISK",
+                "diagnostic": "Demonstrates unlocked shared writes and potential race exposure. No live interleaving or data corruption is asserted.",
+                "response": {
+                  "ok": true,
+                  "text": "อัปเดตล่าสุด 24/11/69 10:00 น."
+                },
+                "lockAcquisitions": 1,
+                "setValuesCalls": 7,
+                "observedRisk": false
+              },
+              {
+                "name": "Repeat setup changes existing enforced view protection to warning-only",
+                "classification": "DEFECT",
+                "sheet": "05 Dashboard",
+                "beforeWarningOnly": false,
+                "afterWarningOnly": false,
+                "bug": false
+              }
+            ]
+          },
+          {
+            "name": "original-schedule",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "schemaVersion": 1,
+              "suite": "SFG scheduling review regressions",
+              "projectRoot": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "runAt": "2026-11-30T10:30:25.593Z",
+              "referenceNow": "2026-11-24T10:00:00+07:00",
+              "node": "v22.23.5",
+              "execution": "Local Google Apps Script mock; no Google account accessed",
+              "interpretation": {
+                "regression": "Reproduced functional defects; expected outcomes are asserted.",
+                "policy": "Explicit proposed availability-conflict policy; review policy before treating this as a release gate.",
+                "edge": "Confirmed long-horizon edge risk; reported separately from normal workflow regressions.",
+                "control": "Known-valid calendar behaviour used to check the fixture.",
+                "ERROR": "The scenario could not complete; inspect fixture/API compatibility instead of counting it as a reproduced defect."
+              },
+              "summary": {
+                "all": {
+                  "total": 10,
+                  "PASS": 10,
+                  "FAIL": 0,
+                  "ERROR": 0
+                },
+                "regression": {
+                  "total": 7,
+                  "PASS": 7,
+                  "FAIL": 0,
+                  "ERROR": 0
+                },
+                "policy": {
+                  "total": 1,
+                  "PASS": 1,
+                  "FAIL": 0,
+                  "ERROR": 0
+                },
+                "edge": {
+                  "total": 1,
+                  "PASS": 1,
+                  "FAIL": 0,
+                  "ERROR": 0
+                },
+                "control": {
+                  "total": 1,
+                  "PASS": 1,
+                  "FAIL": 0,
+                  "ERROR": 0
+                }
+              },
+              "results": [
+                {
+                  "id": "CTRL-01",
+                  "title": "Normal calendar and end suggestions still work",
+                  "category": "control",
+                  "priority": null,
+                  "location": [
+                    "src/LogicCalendar.gs:193-206",
+                    "src/LogicCalendar.gs:256-285"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Normal workday capacity in minutes",
+                      "expected": 480,
+                      "actual": 480,
+                      "passed": true
+                    },
+                    {
+                      "name": "105 working minutes cross lunch",
+                      "expected": "2026-11-25T14:15",
+                      "actual": "2026-11-25T14:15",
+                      "passed": true
+                    },
+                    {
+                      "name": "120 working minutes cross weekend",
+                      "expected": "2026-11-30T09:30",
+                      "actual": "2026-11-30T09:30",
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "normalCapacityMinutes": 480,
+                    "lunchSuggestion": {
+                      "ok": true,
+                      "minutes": 105,
+                      "end": "2026-11-25T14:15",
+                      "isEstimate": true,
+                      "source": "เวลาที่ผู้วางแผนประมาณ"
+                    },
+                    "weekendSuggestion": {
+                      "ok": true,
+                      "minutes": 120,
+                      "end": "2026-11-30T09:30",
+                      "isEstimate": true,
+                      "source": "เวลาที่ผู้วางแผนประมาณ"
+                    }
+                  }
+                },
+                {
+                  "id": "SCHED-01",
+                  "title": "Cancelling an unused sewing successor preserves output and QC",
+                  "category": "regression",
+                  "priority": "P1",
+                  "location": [
+                    "src/LogicModel.gs:290-325"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Previous operation remains final",
+                      "expected": true,
+                      "actual": true,
+                      "passed": true
+                    },
+                    {
+                      "name": "Final received pieces are preserved",
+                      "expected": 100,
+                      "actual": 100,
+                      "passed": true
+                    },
+                    {
+                      "name": "Pieces remain available for QC",
+                      "expected": 100,
+                      "actual": 100,
+                      "passed": true
+                    },
+                    {
+                      "name": "QC is allowed on the retained final operation",
+                      "expected": true,
+                      "actual": true,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "before": {
+                      "final": true,
+                      "finalReceived": 100,
+                      "awaitingQC": 100
+                    },
+                    "after": {
+                      "parentFinal": true,
+                      "cancelledStatus": "Cancelled",
+                      "finalReceived": 100,
+                      "awaitingQC": 100
+                    },
+                    "qcResult": {
+                      "message": "JOB-0002: ผล QC · ส่งรวม 100 · รับคืน 100 · ค้างเย็บ 0",
+                      "buckets": {
+                        "pendingSew": 0,
+                        "inRework": 0,
+                        "awaitingQC": 0,
+                        "awaitingRework": 0
+                      },
+                      "ok": true,
+                      "warnings": [],
+                      "refresh": true
+                    }
+                  }
+                },
+                {
+                  "id": "SCHED-02",
+                  "title": "Cancelling a PDN resolves or blocks its live manufacturing jobs",
+                  "category": "regression",
+                  "priority": "P1",
+                  "location": [
+                    "src/ActionsCore.gs:172-189",
+                    "src/LogicModel.gs:175",
+                    "src/LogicCalendar.gs:263-267",
+                    "src/ActionsQty.gs:83-120"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Cancelled order no longer consumes planned capacity",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    },
+                    {
+                      "name": "Cannot start ordinary manufacturing for a cancelled PDN",
+                      "expected": false,
+                      "actual": false,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "permittedResolution": "Cancellation accepted; dependent jobs must be resolved",
+                    "cancellationResult": {
+                      "message": "บันทึกการแก้ไข AUDIT แล้ว · ยกเลิกงานของ PDN นี้ 1 งาน (JOB-0001)",
+                      "ok": true,
+                      "warnings": [],
+                      "refresh": true
+                    },
+                    "state": {
+                      "orderActive": false,
+                      "orderStatus": "Cancelled",
+                      "jobActive": false,
+                      "plannedMinutes": 0
+                    },
+                    "startResult": {
+                      "ok": false,
+                      "message": "ใบสั่งผลิต AUDIT ถูกยกเลิกแล้ว — เริ่มงานไม่ได้ (ข้อมูลบนฟอร์มอาจเก่า กรุณาปิดแล้วเปิดฟอร์มใหม่)"
+                    }
+                  }
+                },
+                {
+                  "id": "SCHED-03",
+                  "title": "A job spanning lunch leaves the break visible",
+                  "category": "regression",
+                  "priority": "P2",
+                  "location": [
+                    "src/ViewSchedule.gs:113-137"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Working minutes still exclude lunch",
+                      "expected": 105,
+                      "actual": 105,
+                      "passed": true
+                    },
+                    {
+                      "name": "12:00 slot is shown as a break",
+                      "expected": true,
+                      "actual": true,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "job": "JOB-0001",
+                    "plannedMinutes": 105,
+                    "lunchCell": {
+                      "v": "พัก · ↕ JOB-0001",
+                      "bg": "#E9EEF5",
+                      "fc": "#64748B",
+                      "fs": 8,
+                      "ha": "center",
+                      "b": false
+                    },
+                    "expectedBreakColor": "#E9EEF5"
+                  }
+                },
+                {
+                  "id": "SCHED-04",
+                  "title": "A Friday-to-Monday job does not occupy a nonworking Saturday",
+                  "category": "regression",
+                  "priority": "P2",
+                  "location": [
+                    "src/ViewSchedule.gs:64-72",
+                    "src/ViewSchedule.gs:113-137"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Every Saturday job mention is an explicitly labelled nonworking note",
+                      "expected": true,
+                      "actual": true,
+                      "passed": true
+                    },
+                    {
+                      "name": "Saturday has zero available working minutes",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    },
+                    {
+                      "name": "Saturday has zero booked working minutes",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    },
+                    {
+                      "name": "Saturday has no job heading in working-time grid",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    },
+                    {
+                      "name": "Saturday has no cells styled as ordinary job occupancy",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "job": "JOB-0001",
+                    "timeRowCount": 20,
+                    "jobHeadingCount": 0,
+                    "occupiedCells": 0,
+                    "firstSlot": {
+                      "v": "นอกเวลา · ↕ JOB-0001",
+                      "bg": "#F8FAFC",
+                      "fc": "#64748B",
+                      "fs": 8,
+                      "ha": "center",
+                      "b": false
+                    }
+                  }
+                },
+                {
+                  "id": "SCHED-05",
+                  "title": "Completed work does not cause contradictory live conflict warnings",
+                  "category": "regression",
+                  "priority": "P2",
+                  "location": [
+                    "src/ViewSchedule.gs:115-121",
+                    "src/LogicModel.gs:385-387"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Shared conflict model finds no live overlap",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    },
+                    {
+                      "name": "Daily grid also shows no live conflict",
+                      "expected": false,
+                      "actual": false,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "first": "JOB-0001",
+                    "second": "JOB-0002",
+                    "conflictPairs": 0,
+                    "dailyConflictCount": 0,
+                    "cell": {
+                      "v": "○ JOB-0002 · AUDIT",
+                      "bg": "#64748B",
+                      "fc": "#FFFFFF",
+                      "b": true,
+                      "fs": 9
+                    }
+                  }
+                },
+                {
+                  "id": "SCHED-06",
+                  "title": "Outsource rescheduling rejects return before dispatch",
+                  "category": "regression",
+                  "priority": "P2",
+                  "location": [
+                    "src/ActionsCore.gs:365-375"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Impossible sequence is rejected",
+                      "expected": false,
+                      "actual": false,
+                      "passed": true
+                    },
+                    {
+                      "name": "Failed reschedule does not change original dispatch date",
+                      "expected": "2026-11-25",
+                      "actual": "2026-11-25",
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "result": {
+                      "ok": false,
+                      "message": "วันคืน (คาดการณ์) 27 พ.ย. 69 อยู่ก่อนวันส่งเย็บ 5 ธ.ค. 69 — กรุณาแก้วันคืนให้ไม่ก่อนวันส่ง"
+                    },
+                    "plannedStart": "25/11 00:00",
+                    "plannedEnd": "27/11 00:00"
+                  }
+                },
+                {
+                  "id": "SCHED-07",
+                  "title": "Insufficient partially available input produces a shortage warning",
+                  "category": "regression",
+                  "priority": "P2",
+                  "location": [
+                    "src/LogicModel.gs:333-341",
+                    "src/LogicModel.gs:501-509"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Only 40 pieces exist upstream",
+                      "expected": 40,
+                      "actual": 40,
+                      "passed": true
+                    },
+                    {
+                      "name": "Missing 60 pieces with no production plan are flagged",
+                      "expected": true,
+                      "actual": true,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "availableInput": 40,
+                    "required": 100,
+                    "cutGood": 40,
+                    "cutPlanned": 40,
+                    "flags": [
+                      {
+                        "code": "INPUT_SHORT",
+                        "th": "ชิ้นงานจากขั้นก่อนไม่พอตามแผน",
+                        "sev": 2,
+                        "detail": "งานเย็บของล็อต AUDIT-L01-B01 ต้องใช้ 100 แต่มีชิ้นตัดพร้อม 40 + แผนตัดที่ยังไม่เสร็จ 0 → ขาด 60 (สร้างงานตัดเพิ่มหรือลดจำนวนเย็บ)"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "POLICY-01",
+                  "title": "Personal leave wins over prior OT unless explicitly overridden",
+                  "category": "policy",
+                  "priority": "P2",
+                  "location": [
+                    "src/LogicCalendar.gs:112-126"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Accepted leave removes one hour from capacity",
+                      "expected": 570,
+                      "actual": 570,
+                      "passed": true
+                    },
+                    {
+                      "name": "No available work is claimed during accepted personal leave",
+                      "expected": 0,
+                      "actual": 0,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "policy": "Accepted personal leave overrides overlapping OT; no explicit override was supplied",
+                    "leaveResult": {
+                      "message": "บันทึกลา แล้ว (AV-0002)",
+                      "ok": true,
+                      "warnings": [
+                        "ช่วงนี้มี OT (AV-0001 25/11) — OT ที่ทับช่วงลาจะไม่ถูกนับเป็นเวลาทำงาน"
+                      ],
+                      "refresh": true
+                    },
+                    "availableMinutes": 570,
+                    "minutesDuringLeave": 0,
+                    "windows": [
+                      [
+                        "25/11 08:30",
+                        "25/11 12:00"
+                      ],
+                      [
+                        "25/11 13:00",
+                        "25/11 18:00"
+                      ],
+                      [
+                        "25/11 19:00",
+                        "25/11 20:00"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "id": "EDGE-01",
+                  "title": "No-capacity horizon does not return a false successful finish",
+                  "category": "edge",
+                  "priority": "P3",
+                  "location": [
+                    "src/LogicCalendar.gs:193-206",
+                    "src/ActionsAdmin.gs:233-234"
+                  ],
+                  "status": "PASS",
+                  "checks": [
+                    {
+                      "name": "Returns an explicit failure or a finish supported by 120 working minutes",
+                      "expected": true,
+                      "actual": true,
+                      "passed": true
+                    }
+                  ],
+                  "observed": {
+                    "result": {
+                      "ok": false,
+                      "minutes": 120,
+                      "message": "ไม่พบเวลาทำงานพอ 120 นาที ภายใน 120 วันนับจากเวลาเริ่ม — S1 ลา/ไม่พร้อม หรือไม่มีวันทำงานในช่วงนี้ เลือกช่างอื่น หรือตรวจวันลา/ปฏิทิน (ระบบไม่เสนอเวลาจบ)"
+                    },
+                    "availableMinutesUntilSuggestedFinish": 0,
+                    "riskType": "Long absence exceeds the existing 120-day search guard"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "v11-followup-quantity",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "projectRoot": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "runAt": "2026-11-30T10:30:26.237Z",
+              "execution": "Local mock with actual source functions; no live Google Sheets",
+              "results": [
+                {
+                  "id": "Q6-zero-input-start",
+                  "category": "original-regression",
+                  "status": "PASS",
+                  "expected": "Actual sewing must not start with neither input available nor stock sent",
+                  "response": {
+                    "ok": false,
+                    "message": "ยังไม่มีชิ้นงานพร้อมจากขั้นก่อนหน้า (พร้อม 0 · ยังไม่เคยส่ง) — เริ่มงานเย็บไม่ได้ ให้บันทึกผลงานตัด/ขั้นก่อนหน้าก่อน"
+                  },
+                  "before": {
+                    "availableInput": 0,
+                    "sent": 0,
+                    "status": "Planned"
+                  },
+                  "after": {
+                    "availableInput": 0,
+                    "sent": 0,
+                    "status": "Planned",
+                    "actualStart": null
+                  }
+                },
+                {
+                  "id": "Q4-negative-individual-cut-on-void",
+                  "category": "original-regression",
+                  "status": "PASS",
+                  "expected": "A job must never acquire a negative output just because other jobs mask it at batch level",
+                  "response": {
+                    "ok": false,
+                    "message": "ยกเลิกไม่ได้: JOB-0001: ยอดทำได้จะเหลือ -50 (ติดลบ) — ตรวจรายการปรับยอด/ยกเลิกของงานนี้ก่อน"
+                  },
+                  "after": {
+                    "jobA": 0,
+                    "jobB": 50,
+                    "batchCutGood": 50
+                  }
+                },
+                {
+                  "id": "CANCEL-STALE-CREATE",
+                  "category": "cancellation-regression-variant",
+                  "status": "PASS",
+                  "expected": "A stale Create Job form must be rejected after the parent PDN is cancelled; no new manufacturing is allowed",
+                  "create": {
+                    "ok": false,
+                    "message": "ใบสั่งผลิต PDN-6911-001 ถูกยกเลิกแล้ว — สร้างงานใหม่ไม่ได้ (ข้อมูลบนฟอร์มอาจเก่า กรุณาปิดแล้วเปิดฟอร์มใหม่)"
+                  },
+                  "start": null,
+                  "state": null
+                },
+                {
+                  "id": "CONTROL-UNSEWN-RETURN",
+                  "category": "positive-control",
+                  "status": "PASS",
+                  "physicalAssumption": "40 unsewn pieces have actually returned; this test does not infer a physical return merely from a negative adjustment",
+                  "adjust": {
+                    "message": "JOB-0002: ปรับยอดส่ง -40 · ส่งรวม 60 · รับคืน 60 · ค้างเย็บ 0",
+                    "buckets": {
+                      "pendingSew": 0,
+                      "inRework": 0,
+                      "awaitingQC": 0,
+                      "awaitingRework": 0
+                    },
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "close": {
+                    "message": "JOB-0002: ปิดงาน · ส่งรวม 60 · รับคืน 60 · ค้างเย็บ 0 · สถานะ → ✓ เสร็จแล้ว",
+                    "buckets": {
+                      "pendingSew": 0,
+                      "inRework": 0,
+                      "awaitingQC": 0,
+                      "awaitingRework": 0
+                    },
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "afterReturn": {
+                    "sent": 60,
+                    "received": 60,
+                    "withSewer": 0,
+                    "cutAvailable": 40,
+                    "qcPass": 60
+                  },
+                  "afterReassignment": {
+                    "qcPass": 100,
+                    "cutAvailable": 0
+                  },
+                  "transactions": [
+                    {
+                      "id": "TX-000001",
+                      "lm": 29925240,
+                      "type": "SEND",
+                      "qty": 100,
+                      "reason": "",
+                      "remark": "",
+                      "qcJobId": ""
+                    },
+                    {
+                      "id": "TX-000002",
+                      "lm": 29925240,
+                      "type": "RECEIVE",
+                      "qty": 60,
+                      "reason": "",
+                      "remark": "",
+                      "qcJobId": ""
+                    },
+                    {
+                      "id": "TX-000003",
+                      "lm": 29925240,
+                      "type": "QC_PASS",
+                      "qty": 60,
+                      "reason": "",
+                      "remark": "ตรวจตอนรับคืน",
+                      "qcJobId": ""
+                    },
+                    {
+                      "id": "TX-000004",
+                      "lm": 29925240,
+                      "type": "ADJUST_SEND",
+                      "qty": -40,
+                      "reason": "40 unsewn pieces physically returned to stock",
+                      "remark": "",
+                      "qcJobId": ""
+                    }
+                  ]
+                },
+                {
+                  "id": "CONTROL-CANCEL-BLOCK-AND-LEGACY-SETTLE",
+                  "category": "positive-control",
+                  "status": "PASS",
+                  "cancel": {
+                    "ok": false,
+                    "message": "ยกเลิกงาน JOB-0002 ไม่ได้: ยังมีชิ้นงานอยู่กับช่าง/ผู้รับเย็บ 100 ชิ้น — บันทึกรับคืนก่อน (ชิ้นที่คืนมาโดยยังไม่ได้เย็บ = ปรับยอดส่ง − พร้อมเหตุผล · ของที่ยังไม่คืน/หาย ให้แจ้งปัญหาแล้วตามคืน)"
+                  },
+                  "receive": {
+                    "message": "JOB-0002: รับคืน 100 · ส่งรวม 100 · รับคืน 100 · ค้างเย็บ 0",
+                    "buckets": {
+                      "pendingSew": 0,
+                      "inRework": 0,
+                      "awaitingQC": 0,
+                      "awaitingRework": 0
+                    },
+                    "ok": true,
+                    "warnings": [
+                      "งานนี้ถูกยกเลิกแล้ว — บันทึกเพื่อสะสางของค้างเท่านั้น"
+                    ],
+                    "refresh": true
+                  },
+                  "legacySetup": "Directly set Cancelled to represent v1.0 historical state after the new cancellation is rejected",
+                  "after": {
+                    "status": "Cancelled",
+                    "withSewer": 0,
+                    "qcPass": 100
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "v11-commit-failure",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "sourceRoot": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "method": "Original project mock plus one-shot Range.setValues fault injection; no live Google Sheets execution",
+              "results": [
+                {
+                  "id": "C0",
+                  "title": "ordinary validation failure is fixed: invalid close persists no receipt",
+                  "response": {
+                    "ok": false,
+                    "message": "ยังปิดงานไม่ได้: ชิ้นงานยังอยู่กับช่าง/ผู้รับเย็บ 90 · รอแก้/กำลังแก้ 0 — บันทึกรับคืนก่อน (ชิ้นที่คืนมาโดยยังไม่ได้เย็บ = ปรับยอดส่ง − พร้อมเหตุผล · ของที่ยังไม่คืน/หาย ห้ามปรับยอดเพื่อปิดงาน)"
+                  },
+                  "after": {
+                    "sent": 100,
+                    "received": 0,
+                    "status": "In Progress",
+                    "actualStart": 29925240,
+                    "active": true
+                  },
+                  "beforeRows": 1,
+                  "afterRows": 1,
+                  "status": "PASS"
+                },
+                {
+                  "id": "F1",
+                  "title": "a failed second commit write must not leave an incomplete request falsely marked successful on retry",
+                  "before": {
+                    "sent": 0,
+                    "received": 0,
+                    "status": "Planned",
+                    "actualStart": null,
+                    "active": true
+                  },
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (Injected Spreadsheet service failure on DB_Jobs) — ระบบจำคำขอนี้ไว้แล้ว (รหัส mid-commit-send) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "mid-commit-send"
+                    },
+                    "writes": [
+                      {
+                        "sheet": "SYS_Requests",
+                        "row": 6,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "DB_SewingTx",
+                        "row": 2,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "DB_Jobs",
+                        "row": 3,
+                        "event": "INJECTED_FAILURE"
+                      },
+                      {
+                        "sheet": "SYS_Requests",
+                        "row": 6,
+                        "event": "WRITE"
+                      }
+                    ]
+                  },
+                  "afterFailure": {
+                    "sent": 10,
+                    "received": 0,
+                    "status": "Planned",
+                    "actualStart": null,
+                    "active": true
+                  },
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                    "buckets": {
+                      "pendingSew": 10,
+                      "inRework": 0,
+                      "awaitingQC": 0,
+                      "awaitingRework": 0
+                    },
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "afterRetry": {
+                    "sent": 10,
+                    "received": 0,
+                    "status": "In Progress",
+                    "actualStart": 29925240,
+                    "active": true
+                  },
+                  "status": "PASS"
+                },
+                {
+                  "id": "F2",
+                  "title": "failed replacement of return installments must not erase the previous plan",
+                  "before": [
+                    {
+                      "id": "RP-0001",
+                      "date": "Tue Nov 24 2026 17:00:00 GMT+0000 (Coordinated Universal Time)",
+                      "qty": 100
+                    }
+                  ],
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (Injected Spreadsheet service failure on DB_ReturnPlans) — ระบบจำคำขอนี้ไว้แล้ว (รหัส replace-return-plan) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "replace-return-plan"
+                    },
+                    "writes": [
+                      {
+                        "sheet": "SYS_Requests",
+                        "row": 7,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "DB_ReturnPlans",
+                        "row": 3,
+                        "event": "INJECTED_FAILURE"
+                      },
+                      {
+                        "sheet": "SYS_Requests",
+                        "row": 7,
+                        "event": "WRITE"
+                      }
+                    ]
+                  },
+                  "afterFailure": [
+                    {
+                      "id": "RP-0001",
+                      "date": "Tue Nov 24 2026 17:00:00 GMT+0000 (Coordinated Universal Time)",
+                      "qty": 100
+                    }
+                  ],
+                  "status": "PASS"
+                },
+                {
+                  "id": "F3",
+                  "title": "audit-log write failure must not duplicate an order when the same request is retried",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (Injected Spreadsheet service failure on LOG_Changes) — ระบบจำคำขอนี้ไว้แล้ว (รหัส create-order-log-failure) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "create-order-log-failure"
+                    },
+                    "writes": [
+                      {
+                        "sheet": "SYS_Requests",
+                        "row": 2,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "DB_Orders",
+                        "row": 2,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "DB_OrderLines",
+                        "row": 2,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "DB_Batches",
+                        "row": 2,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "CFG_Lists",
+                        "row": 2,
+                        "event": "WRITE"
+                      },
+                      {
+                        "sheet": "LOG_Changes",
+                        "row": 3,
+                        "event": "INJECTED_FAILURE"
+                      },
+                      {
+                        "sheet": "SYS_Requests",
+                        "row": 2,
+                        "event": "WRITE"
+                      }
+                    ]
+                  },
+                  "ordersAfterFailure": [
+                    "PDN-6911-001"
+                  ],
+                  "linesAfterFailure": 1,
+                  "batchesAfterFailure": 1,
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "ordersAfterRetry": [
+                    "PDN-6911-001"
+                  ],
+                  "status": "PASS"
+                }
+              ]
+            }
+          },
+          {
+            "name": "v11-overlap-break",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "case": "OVERLAPPING_JOBS_BREAK_DISPLAY",
+              "jobs": [
+                "JOB-0001",
+                "JOB-0002"
+              ],
+              "conflictPairs": [
+                {
+                  "a": "JOB-0001",
+                  "b": "JOB-0002",
+                  "resId": "C",
+                  "s": 29926770,
+                  "e": 29926935
+                }
+              ],
+              "lunchWorkingMinutes": 0,
+              "noonCell": {
+                "v": "พัก · ↕ JOB-0001, ↕ JOB-0002",
+                "bg": "#E9EEF5",
+                "fc": "#64748B",
+                "fs": 8,
+                "ha": "center",
+                "b": false
+              },
+              "expected": "12:00 must remain labelled and styled as nonworking break; conflict may appear in actual working intervals",
+              "defect": false,
+              "scope": "Real server/view functions with original mock; no live Google Sheets test"
+            }
+          },
+          {
+            "name": "v12-journal",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "sourceRoot": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "method": "Real source with supplied mock; targeted one-shot before/after persistence failures and synthetic incomplete multipart record. No live Google Sheets execution.",
+              "passed": 10,
+              "total": 10,
+              "results": [
+                {
+                  "id": "C1",
+                  "title": "durable identical CREATE_ORDER retry survives cache eviction",
+                  "first": {
+                    "message": "สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": []
+                  },
+                  "data": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      }
+                    ],
+                    "lines": 1,
+                    "batches": 1
+                  },
+                  "status": "PASS"
+                },
+                {
+                  "id": "C2",
+                  "title": "after-write failure of SEND append recovers job state without duplicate quantity",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (AUDIT injected after-write acknowledgement failure on DB_SewingTx) — ระบบจำคำขอนี้ไว้แล้ว (รหัส C2) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "C2"
+                    },
+                    "event": {
+                      "sheet": "DB_SewingTx",
+                      "mode": "after",
+                      "row": 2,
+                      "rowCount": 1
+                    }
+                  },
+                  "afterFailure": {
+                    "sent": 10,
+                    "received": 0,
+                    "status": "Planned",
+                    "actualStart": null,
+                    "txCount": 1
+                  },
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                    "buckets": {
+                      "pendingSew": 10,
+                      "inRework": 0,
+                      "awaitingQC": 0,
+                      "awaitingRework": 0
+                    },
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "afterRetry": {
+                    "sent": 10,
+                    "received": 0,
+                    "status": "In Progress",
+                    "actualStart": 29925240,
+                    "txCount": 1
+                  },
+                  "journal": [
+                    {
+                      "row": 6,
+                      "requestId": "C2",
+                      "status": "DONE",
+                      "parts": 1,
+                      "attempts": 2,
+                      "lastError": "ทำต่อให้ครบอัตโนมัติ"
+                    }
+                  ],
+                  "status": "PASS"
+                },
+                {
+                  "id": "C3",
+                  "title": "after-write failure of Change Log leaves one order and one audit row on retry",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (AUDIT injected after-write acknowledgement failure on LOG_Changes) — ระบบจำคำขอนี้ไว้แล้ว (รหัส C3) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "C3"
+                    },
+                    "event": {
+                      "sheet": "LOG_Changes",
+                      "mode": "after",
+                      "row": 3,
+                      "rowCount": 1
+                    }
+                  },
+                  "afterFailure": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      }
+                    ],
+                    "lines": 1,
+                    "batches": 1
+                  },
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "afterRetry": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      }
+                    ],
+                    "lines": 1,
+                    "batches": 1
+                  },
+                  "createLogs": 1,
+                  "status": "PASS"
+                },
+                {
+                  "id": "C4",
+                  "title": "failed DONE acknowledgement can be replayed after cache eviction",
+                  "fault": {
+                    "response": {
+                      "message": "สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                      "pdnId": "PDN-6911-001",
+                      "ok": true,
+                      "warnings": [],
+                      "refresh": true
+                    },
+                    "event": {
+                      "sheet": "SYS_Requests",
+                      "mode": "before",
+                      "row": 2,
+                      "rowCount": 1
+                    }
+                  },
+                  "journalBeforeRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C4",
+                      "status": "PENDING",
+                      "parts": 1,
+                      "attempts": 1,
+                      "lastError": ""
+                    }
+                  ],
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "journalAfterRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C4",
+                      "status": "DONE",
+                      "parts": 1,
+                      "attempts": 2,
+                      "lastError": "ทำต่อให้ครบอัตโนมัติ"
+                    }
+                  ],
+                  "data": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      }
+                    ],
+                    "lines": 1,
+                    "batches": 1
+                  },
+                  "status": "PASS"
+                },
+                {
+                  "id": "C5",
+                  "title": "journal append acknowledgement lost after persistence is safely replayed before an unrelated save",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "ยังยืนยันผลไม่ได้: ระบบบันทึกคำขอนี้ไว้แล้ว (รหัส C5) แต่ยังไม่ได้เขียนข้อมูล (AUDIT injected after-write acknowledgement failure on SYS_Requests) — คำขอจะถูกทำต่อให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ) และอย่าบันทึกเป็นรายการใหม่จนกว่าจะตรวจยอด",
+                      "uncertain": true,
+                      "requestId": "C5"
+                    },
+                    "event": {
+                      "sheet": "SYS_Requests",
+                      "mode": "after",
+                      "row": 2,
+                      "rowCount": 1
+                    }
+                  },
+                  "journalBeforeRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C5",
+                      "status": "PENDING",
+                      "parts": 1,
+                      "attempts": 1,
+                      "lastError": ""
+                    }
+                  ],
+                  "afterFailure": {
+                    "orders": [],
+                    "lines": 0,
+                    "batches": 0
+                  },
+                  "unrelatedSave": {
+                    "message": "สร้างใบสั่งผลิต PDN-6911-002 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-002",
+                    "ok": true,
+                    "warnings": [
+                      "ระบบทำรายการที่บันทึกค้างก่อนหน้าให้ครบแล้ว: CREATE_ORDER"
+                    ],
+                    "refresh": true
+                  },
+                  "afterUnrelatedSave": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      },
+                      {
+                        "pdnId": "PDN-6911-002",
+                        "customer": "Different Hotel"
+                      }
+                    ],
+                    "lines": 2,
+                    "batches": 2
+                  },
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": []
+                  },
+                  "afterRetry": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      },
+                      {
+                        "pdnId": "PDN-6911-002",
+                        "customer": "Different Hotel"
+                      }
+                    ],
+                    "lines": 2,
+                    "batches": 2
+                  },
+                  "observation": "Initial message says no data was saved, but a durable PENDING intent exists and will execute on any next action or refresh.",
+                  "status": "PASS"
+                },
+                {
+                  "id": "C6",
+                  "title": "incomplete multipart initial journal is aborted before business writes, then retry succeeds",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "ยังยืนยันผลไม่ได้: บันทึกคำขอได้ไม่ครบ (AUDIT injected prefix-write acknowledgement failure on SYS_Requests) — ระบบจะยกเลิกคำขอที่ไม่ครบนี้เอง และยังไม่มีข้อมูลงานถูกเขียน · กด “ลองบันทึกรายการเดิมซ้ำ” ได้",
+                      "uncertain": true,
+                      "requestId": "C6"
+                    },
+                    "event": {
+                      "sheet": "SYS_Requests",
+                      "mode": "prefix",
+                      "row": 2,
+                      "rowCount": 3
+                    }
+                  },
+                  "afterFailure": {
+                    "orders": [],
+                    "lines": 0,
+                    "batches": 0
+                  },
+                  "journalBeforeRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C6",
+                      "status": "PENDING",
+                      "parts": 3,
+                      "attempts": 1,
+                      "lastError": ""
+                    }
+                  ],
+                  "retry": {
+                    "message": "สร้างใบสั่งผลิต PDN-6911-002 แล้ว (120 รายการ, 120 ล็อต)",
+                    "pdnId": "PDN-6911-002",
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "afterRetry": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-002",
+                        "customer": "Multipart Hotel"
+                      }
+                    ],
+                    "lines": 120,
+                    "batches": 120
+                  },
+                  "journalAfterRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C6",
+                      "status": "ABORTED",
+                      "parts": 3,
+                      "attempts": 1,
+                      "lastError": "ข้อมูลคำขอไม่ครบ — ยังไม่ได้เขียนข้อมูลใด ๆ"
+                    },
+                    {
+                      "row": 3,
+                      "requestId": "C6",
+                      "status": "DONE",
+                      "parts": 3,
+                      "attempts": 1,
+                      "lastError": ""
+                    }
+                  ],
+                  "repeat": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-002 แล้ว (120 รายการ, 120 ล็อต)",
+                    "pdnId": "PDN-6911-002",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": []
+                  },
+                  "status": "PASS"
+                },
+                {
+                  "id": "C7",
+                  "title": "multipart order recovers after whole line append persisted then threw",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (AUDIT injected after-write acknowledgement failure on DB_OrderLines) — ระบบจำคำขอนี้ไว้แล้ว (รหัส C7) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "C7"
+                    },
+                    "event": {
+                      "sheet": "DB_OrderLines",
+                      "mode": "after",
+                      "row": 2,
+                      "rowCount": 120
+                    }
+                  },
+                  "afterFailure": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Multipart Hotel"
+                      }
+                    ],
+                    "lines": 120,
+                    "batches": 0
+                  },
+                  "journalBeforeRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C7",
+                      "status": "PENDING",
+                      "parts": 3,
+                      "attempts": 1,
+                      "lastError": "AUDIT injected after-write acknowledgement failure on DB_OrderLines"
+                    }
+                  ],
+                  "retry": {
+                    "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต PDN-6911-001 แล้ว (120 รายการ, 120 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "duplicate": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "afterRetry": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Multipart Hotel"
+                      }
+                    ],
+                    "lines": 120,
+                    "batches": 120
+                  },
+                  "journalAfterRetry": [
+                    {
+                      "row": 2,
+                      "requestId": "C7",
+                      "status": "DONE",
+                      "parts": 3,
+                      "attempts": 2,
+                      "lastError": "ทำต่อให้ครบอัตโนมัติ"
+                    }
+                  ],
+                  "status": "PASS"
+                },
+                {
+                  "id": "B1",
+                  "title": "same request ID with changed CREATE_ORDER payload must not falsely confirm old customer and quantity",
+                  "first": {
+                    "message": "สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                    "pdnId": "PDN-6911-001",
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "requested": {
+                    "requestId": "B1",
+                    "customer": "Audit Hotel B",
+                    "dueDate": "2026-11-27",
+                    "lines": [
+                      {
+                        "product": "Cloth",
+                        "qty": 200,
+                        "material": "Ready",
+                        "unit": "pieces"
+                      }
+                    ]
+                  },
+                  "retry": {
+                    "ok": false,
+                    "conflict": true,
+                    "legacy": false,
+                    "abandoned": false,
+                    "requestId": "B1",
+                    "previous": {
+                      "message": "สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต)",
+                      "pdnId": "PDN-6911-001"
+                    },
+                    "recoveredPrevious": false,
+                    "warnings": [],
+                    "message": "ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว — รายการที่บันทึกไว้: สร้างใบสั่งผลิต PDN-6911-001 แล้ว (1 รายการ, 1 ล็อต) · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”"
+                  },
+                  "persisted": {
+                    "orders": [
+                      {
+                        "pdnId": "PDN-6911-001",
+                        "customer": "Audit Hotel A"
+                      }
+                    ],
+                    "lines": 1,
+                    "batches": 1
+                  },
+                  "qty": [
+                    100
+                  ],
+                  "status": "PASS"
+                },
+                {
+                  "id": "B2",
+                  "title": "pending SEND 10 followed by edited retry SEND 20 must not silently acknowledge 20 while saving 10",
+                  "fault": {
+                    "response": {
+                      "ok": false,
+                      "message": "บันทึกไม่ครบ: ระบบเขียนลงชีตไม่สำเร็จระหว่างทาง (AUDIT injected before-write acknowledgement failure on DB_Jobs) — ระบบจำคำขอนี้ไว้แล้ว (รหัส B2) และจะทำส่วนที่เหลือให้ครบเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป · กด “ลองบันทึกรายการเดิมซ้ำ” เพื่อดูผล (ไม่เกิดรายการซ้ำ)",
+                      "uncertain": true,
+                      "requestId": "B2"
+                    },
+                    "event": {
+                      "sheet": "DB_Jobs",
+                      "mode": "before",
+                      "row": 3,
+                      "rowCount": 1
+                    }
+                  },
+                  "afterFailure": {
+                    "sent": 10,
+                    "received": 0,
+                    "status": "Planned",
+                    "actualStart": null,
+                    "txCount": 1
+                  },
+                  "requested": {
+                    "jobId": "JOB-0002",
+                    "type": "SEND",
+                    "qty": 20,
+                    "requestId": "B2"
+                  },
+                  "retry": {
+                    "ok": false,
+                    "conflict": true,
+                    "legacy": false,
+                    "abandoned": false,
+                    "requestId": "B2",
+                    "previous": {
+                      "message": "JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                      "buckets": {
+                        "pendingSew": 10,
+                        "inRework": 0,
+                        "awaitingQC": 0,
+                        "awaitingRework": 0
+                      }
+                    },
+                    "recoveredPrevious": true,
+                    "warnings": [],
+                    "message": "ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว — รายการที่บันทึกไว้: JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ (ระบบเพิ่งทำรายการเดิมที่ค้างอยู่ให้ครบ) · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”"
+                  },
+                  "afterRetry": {
+                    "sent": 10,
+                    "received": 0,
+                    "status": "In Progress",
+                    "actualStart": 29925240,
+                    "txCount": 1
+                  },
+                  "journal": [
+                    {
+                      "row": 6,
+                      "requestId": "B2",
+                      "status": "DONE",
+                      "parts": 1,
+                      "attempts": 2,
+                      "lastError": "ทำต่อให้ครบอัตโนมัติ"
+                    }
+                  ],
+                  "status": "PASS"
+                },
+                {
+                  "id": "B3",
+                  "title": "changed target for a reused request ID must not create an unstable identity that duplicates on retry",
+                  "changedTarget": {
+                    "ok": false,
+                    "conflict": true,
+                    "legacy": false,
+                    "abandoned": false,
+                    "requestId": "B3",
+                    "previous": {
+                      "message": "JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                      "buckets": {
+                        "pendingSew": 10,
+                        "inRework": 0,
+                        "awaitingQC": 0,
+                        "awaitingRework": 0
+                      }
+                    },
+                    "recoveredPrevious": false,
+                    "warnings": [],
+                    "message": "ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว — รายการที่บันทึกไว้: JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”"
+                  },
+                  "afterFirst": {
+                    "sent": 0,
+                    "received": 0,
+                    "status": "Planned",
+                    "actualStart": null,
+                    "txCount": 0
+                  },
+                  "retry": {
+                    "ok": false,
+                    "conflict": true,
+                    "legacy": false,
+                    "abandoned": false,
+                    "requestId": "B3",
+                    "previous": {
+                      "message": "JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                      "buckets": {
+                        "pendingSew": 10,
+                        "inRework": 0,
+                        "awaitingQC": 0,
+                        "awaitingRework": 0
+                      }
+                    },
+                    "recoveredPrevious": false,
+                    "warnings": [],
+                    "message": "ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว — รายการที่บันทึกไว้: JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”"
+                  },
+                  "afterRetry": {
+                    "sent": 0,
+                    "received": 0,
+                    "status": "Planned",
+                    "actualStart": null,
+                    "txCount": 0
+                  },
+                  "requests": [
+                    {
+                      "row": 10,
+                      "requestId": "B3",
+                      "status": "DONE",
+                      "parts": 1,
+                      "attempts": 1,
+                      "lastError": ""
+                    }
+                  ],
+                  "status": "PASS"
+                }
+              ]
+            }
+          },
+          {
+            "name": "v12-manual-audit",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "project": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "scope": "Local mock and real source functions; no live concurrency test",
+              "results": [
+                {
+                  "id": "LOCK_CONTROL_REFRESH",
+                  "classification": "CONTROL",
+                  "response": {
+                    "ok": true,
+                    "text": "อัปเดตล่าสุด 27/11/69 10:00 น."
+                  },
+                  "writes": 7,
+                  "unlocked": [],
+                  "pass": true
+                },
+                {
+                  "id": "LOCK_CONTROL_MANUAL_EDIT",
+                  "classification": "CONTROL",
+                  "logDelta": 1,
+                  "writes": [
+                    {
+                      "sheet": "LOG_Changes",
+                      "method": "setValues",
+                      "locked": true
+                    }
+                  ],
+                  "pass": true
+                },
+                {
+                  "id": "LOCK_TIMEOUT_UNGUARDED_APPEND",
+                  "classification": "RISK",
+                  "logDelta": 0,
+                  "writes": [],
+                  "observedRisk": false,
+                  "note": "Confirms an audit-log append after lock acquisition fails. No live corruption claimed by this diagnostic alone."
+                },
+                {
+                  "id": "MANUAL_AUDIT_WRITE_FAILURE_LOST",
+                  "classification": "DEFECT",
+                  "logDelta": 0,
+                  "bufferLength": 0,
+                  "pendingRequests": 1,
+                  "toasts": [
+                    "⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (Mock: injected write failure (LOG_Changes.setValues)) — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป"
+                  ],
+                  "writes": [
+                    {
+                      "sheet": "LOG_Changes",
+                      "method": "setValues",
+                      "locked": true
+                    }
+                  ],
+                  "defect": false,
+                  "note": "One transient setValues failure after the log buffer is drained. onEdit returns without persisted audit row, retry queue, or visible error."
+                }
+              ]
+            }
+          },
+          {
+            "name": "v12-audit-interleaving",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "case": "MANUAL_AUDIT_INTERLEAVING_POSITIVE",
+              "project": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "scope": "Two isolated Apps Script VM contexts share the shipped mock spreadsheet, document/script properties and document cache. An ownership-aware mock lock permits B to acquire after A releases. This is deterministic injected interleaving, not live Google Sheets concurrency.",
+              "status": "PASS",
+              "checks": [
+                {
+                  "name": "A form operation succeeds",
+                  "actual": true,
+                  "expected": true,
+                  "pass": true
+                },
+                {
+                  "name": "Safe refresh/drain succeeds",
+                  "actual": true,
+                  "expected": true,
+                  "pass": true
+                },
+                {
+                  "name": "Manual SHEET_EDIT audit event is present exactly once after safe drain",
+                  "actual": 1,
+                  "expected": 1,
+                  "pass": true
+                },
+                {
+                  "name": "Form A UPDATE_ORDER audit event is retained exactly once",
+                  "actual": 1,
+                  "expected": 1,
+                  "pass": true
+                },
+                {
+                  "name": "Manual data edit is retained",
+                  "actual": "Manual edit B: must remain audited exactly once",
+                  "expected": "Manual edit B: must remain audited exactly once",
+                  "pass": true
+                },
+                {
+                  "name": "Form A data edit is retained",
+                  "actual": "Form A remark: must remain audited exactly once",
+                  "expected": "Form A remark: must remain audited exactly once",
+                  "pass": true
+                },
+                {
+                  "name": "B acquires the shared document lock for post-A drain",
+                  "actual": true,
+                  "expected": true,
+                  "pass": true
+                },
+                {
+                  "name": "Shared document lock is released at end",
+                  "actual": null,
+                  "expected": null,
+                  "pass": true
+                }
+              ],
+              "adapter": {
+                "injection": "Intercept the first LOG_Changes range.setValues in form A, after its target row has been selected; invoke B.onEdit before that write.",
+                "drain": "B.sfgRefreshAfterAction() after A has finished and released the shared lock.",
+                "futureRefactor": "If the audit writer no longer uses range.setValues, update only the interleaving hook to pause at the corresponding append/write boundary. Missing hook execution is ERROR. If pending manual audit records use a separate documented drain API, replace drainManualAudit() with that safe public/trigger entry point. Preserve exactly-one SHEET_EDIT and exactly-one UPDATE_ORDER outcomes."
+              },
+              "injected": true,
+              "injectedWhileOwnedByA": true,
+              "reservedRow": 4,
+              "writerResponse": {
+                "message": "บันทึกการแก้ไข AUDIT แล้ว",
+                "ok": true,
+                "warnings": [],
+                "refresh": true
+              },
+              "initialLogCount": 2,
+              "intermediateManualRows": [],
+              "manualRowsBeforeDrain": [],
+              "drainResponse": {
+                "ok": true,
+                "text": "อัปเดตล่าสุด 27/11/69 10:00 น. · บันทึกประวัติการแก้ไขตรงที่ค้าง 1 รายการ"
+              },
+              "finalManualRows": [
+                {
+                  "logId": "LOG-MMX34N8VB8DD931",
+                  "action": "SHEET_EDIT",
+                  "entity": "DB_Orders",
+                  "entityId": "AUDIT",
+                  "field": "Customer",
+                  "newValue": "Manual edit B: must remain audited exactly once"
+                }
+              ],
+              "finalWriterRows": [
+                {
+                  "logId": "LOG-000003",
+                  "action": "UPDATE_ORDER",
+                  "entity": "Order",
+                  "entityId": "AUDIT",
+                  "field": "remark",
+                  "newValue": "Form A remark: must remain audited exactly once"
+                }
+              ],
+              "lockTrace": [
+                {
+                  "method": "tryLock",
+                  "who": "A",
+                  "acquired": true,
+                  "owner": "A"
+                },
+                {
+                  "method": "tryLock",
+                  "who": "B",
+                  "acquired": false,
+                  "owner": "A"
+                },
+                {
+                  "method": "releaseLock",
+                  "who": "A",
+                  "released": true,
+                  "owner": null
+                },
+                {
+                  "method": "tryLock",
+                  "who": "B",
+                  "acquired": true,
+                  "owner": "B"
+                },
+                {
+                  "method": "releaseLock",
+                  "who": "B",
+                  "released": true,
+                  "owner": null
+                }
+              ]
+            }
+          },
+          {
+            "name": "v12-readiness-controls",
+            "exitCode": 0,
+            "error": null,
+            "results": {
+              "projectRoot": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+              "runAt": "2026-11-30T10:30:29.234Z",
+              "execution": "Local mock calling actual source functions; no live Google Sheets",
+              "results": [
+                {
+                  "id": "READY-STOCK-REQUIRES-EXPLICIT-SEND",
+                  "status": "PASS",
+                  "reject": {
+                    "ok": false,
+                    "message": "ยังไม่ได้ส่งชิ้นงานให้ช่าง — ระบุ “จำนวนชิ้นงานที่รับไปเย็บ” (พร้อมแล้ว 100 ชิ้น) แล้วจึงเริ่มงานเย็บ"
+                  },
+                  "accept": {
+                    "message": "เริ่มงาน JOB-0002 แล้ว และบันทึกส่งชิ้นงาน 25",
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "beforeValidStart": {
+                    "status": "Planned",
+                    "sent": 0,
+                    "availableInput": 100
+                  },
+                  "afterValidStart": {
+                    "status": "In Progress",
+                    "sent": 25,
+                    "availableInput": 75
+                  }
+                },
+                {
+                  "id": "LEGACY-CANCELLED-PDN-BLOCKS-START-AND-SEND",
+                  "status": "PASS",
+                  "setup": "Direct parent status change represents legacy Cancelled PDN with a still-Planned child; no new valid cancel flow bypassed",
+                  "start": {
+                    "ok": false,
+                    "message": "ใบสั่งผลิต PDN-6911-001 ถูกยกเลิกแล้ว — เริ่มงานไม่ได้ (ข้อมูลบนฟอร์มอาจเก่า กรุณาปิดแล้วเปิดฟอร์มใหม่)"
+                  },
+                  "send": {
+                    "ok": false,
+                    "message": "ใบสั่งผลิต PDN-6911-001 ถูกยกเลิกแล้ว — ส่งชิ้นงานเพิ่มไม่ได้ (ข้อมูลบนฟอร์มอาจเก่า กรุณาปิดแล้วเปิดฟอร์มใหม่)"
+                  },
+                  "after": {
+                    "status": "Planned",
+                    "sent": 0,
+                    "availableInput": 100,
+                    "actualStart": null
+                  }
+                },
+                {
+                  "id": "LEGACY-CANCELLED-PDN-RECEIPT-AND-QC-STILL-ALLOWED",
+                  "status": "PASS",
+                  "setup": "Direct parent status change represents legacy cancelled PDN with goods still at sewer",
+                  "receive": {
+                    "message": "JOB-0002: รับคืน 100 · ส่งรวม 100 · รับคืน 100 · ค้างเย็บ 0 · สถานะ → ✓ เสร็จแล้ว",
+                    "buckets": {
+                      "pendingSew": 0,
+                      "inRework": 0,
+                      "awaitingQC": 0,
+                      "awaitingRework": 0
+                    },
+                    "ok": true,
+                    "warnings": [],
+                    "refresh": true
+                  },
+                  "after": {
+                    "status": "Completed",
+                    "withSewer": 0,
+                    "qcPass": 100
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "request-identity-followup",
+      "status": "PASS",
+      "exitCode": 0,
+      "error": null,
+      "results": {
+        "target": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+        "runAt": "2026-11-30T10:30:29.805Z",
+        "execution": "Local mock and Node Sidebar logic VM; no live Google Sheets or Chromium",
+        "results": [
+          {
+            "id": "FP-OMITTED-VS-CLEAR",
+            "status": "PASS",
+            "priority": "P2",
+            "boundary": "Direct public server API. The normal order-edit Sidebar sends soRef explicitly; this does not assert this exact omission pair arises from that form.",
+            "expected": "Omitted soRef preserves existing reference; explicit blank clears it. Same request ID with these different intents must produce conflict.",
+            "firstPayload": {
+              "pdnId": "PDN-6911-001",
+              "customer": "Renamed Hotel",
+              "requestId": "CLEAR-COLLISION"
+            },
+            "changedPayload": {
+              "pdnId": "PDN-6911-001",
+              "customer": "Renamed Hotel",
+              "requestId": "CLEAR-COLLISION",
+              "soRef": ""
+            },
+            "sameFingerprint": false,
+            "first": {
+              "message": "บันทึกการแก้ไข PDN-6911-001 แล้ว",
+              "ok": true,
+              "warnings": [],
+              "refresh": true
+            },
+            "second": {
+              "ok": false,
+              "conflict": true,
+              "legacy": false,
+              "abandoned": false,
+              "requestId": "CLEAR-COLLISION",
+              "previous": {
+                "message": "บันทึกการแก้ไข PDN-6911-001 แล้ว"
+              },
+              "recoveredPrevious": false,
+              "warnings": [],
+              "message": "ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว — รายการที่บันทึกไว้: บันทึกการแก้ไข PDN-6911-001 แล้ว · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”"
+            },
+            "afterRejectedOrDuplicate": "SO-KEEP",
+            "freshRequest": {
+              "message": "บันทึกการแก้ไข PDN-6911-001 แล้ว",
+              "ok": true,
+              "warnings": [],
+              "refresh": true
+            },
+            "afterNewRequest": ""
+          },
+          {
+            "id": "CONTROL-ONE-UNCERTAIN-JOB",
+            "status": "PASS",
+            "priority": null,
+            "boundary": "Node VM executes actual Sidebar request/state functions bridged to actual public server functions in the shipped Apps Script mock. Only DOM/layout rendering is substituted; this is not a Chromium/live Sheets test.",
+            "expected": "Losing replies to A and B must not forget A request identity. Returning to A and retrying 10 must retain A=10, B=7 or explicitly require resolution before any new write.",
+            "transportFailures": [
+              1
+            ],
+            "submitGuards": [
+              {
+                "nextCall": 1,
+                "jobId": "JOB-0002",
+                "qty": 10,
+                "disabled": false,
+                "busy": false,
+                "readyJob": true
+              },
+              {
+                "nextCall": 2,
+                "jobId": "JOB-0003",
+                "qty": 7,
+                "disabled": false,
+                "busy": false,
+                "readyJob": true
+              },
+              {
+                "nextCall": 3,
+                "jobId": "JOB-0002",
+                "qty": 10,
+                "disabled": false,
+                "busy": false,
+                "readyJob": true
+              }
+            ],
+            "firstUncertain": {
+              "rid": "rmx34n9gw3m3283a",
+              "fn": "sfgRecordSewingTx",
+              "payload": {
+                "jobId": "JOB-0002",
+                "type": "SEND",
+                "qty": 10,
+                "date": "",
+                "reason": "",
+                "remark": "",
+                "cardJobId": "JOB-0002",
+                "requestId": "rmx34n9gw3m3283a"
+              },
+              "mode": "send",
+              "jobId": "JOB-0002",
+              "message": "ยังยืนยันผลไม่ได้: การเชื่อมต่อขัดข้อง (injected reply lost AFTER successful server commit #1) — คำขออาจถูกบันทึกไปแล้วหรือไม่ก็ได้"
+            },
+            "uncertaintyAfterB": null,
+            "requestIdOnReturn": "rmx34n9gw3m3283a",
+            "firstRequestId": "rmx34n9gw3m3283a",
+            "pendingARecognised": true,
+            "calls": [
+              {
+                "index": 1,
+                "payload": {
+                  "jobId": "JOB-0002",
+                  "type": "SEND",
+                  "qty": 10,
+                  "date": "",
+                  "reason": "",
+                  "remark": "",
+                  "cardJobId": "JOB-0002",
+                  "requestId": "rmx34n9gw3m3283a"
+                },
+                "serverResponse": {
+                  "message": "JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                  "buckets": {
+                    "pendingSew": 10,
+                    "inRework": 0,
+                    "awaitingQC": 0,
+                    "awaitingRework": 0
+                  },
+                  "ok": true,
+                  "warnings": [],
+                  "refresh": true
+                }
+              },
+              {
+                "index": 2,
+                "payload": {
+                  "jobId": "JOB-0003",
+                  "type": "SEND",
+                  "qty": 7,
+                  "date": "",
+                  "reason": "",
+                  "remark": "",
+                  "cardJobId": "JOB-0003",
+                  "requestId": "rmx34n9hcazj9uy2"
+                },
+                "serverResponse": {
+                  "message": "JOB-0003: ส่งเย็บ 7 · ส่งรวม 7 · รับคืน 0 · ค้างเย็บ 7 · สถานะ → ▶ กำลังทำ",
+                  "buckets": {
+                    "pendingSew": 7,
+                    "inRework": 0,
+                    "awaitingQC": 0,
+                    "awaitingRework": 0
+                  },
+                  "ok": true,
+                  "warnings": [],
+                  "refresh": true
+                }
+              },
+              {
+                "index": 3,
+                "payload": {
+                  "jobId": "JOB-0002",
+                  "type": "SEND",
+                  "qty": 10,
+                  "date": "",
+                  "reason": "",
+                  "remark": "",
+                  "cardJobId": "JOB-0002",
+                  "requestId": "rmx34n9gw3m3283a"
+                },
+                "serverResponse": {
+                  "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                  "buckets": {
+                    "pendingSew": 10,
+                    "inRework": 0,
+                    "awaitingQC": 0,
+                    "awaitingRework": 0
+                  },
+                  "ok": true,
+                  "duplicate": true,
+                  "warnings": []
+                }
+              }
+            ],
+            "state": {
+              "sentA": 10,
+              "sentB": 7
+            }
+          },
+          {
+            "id": "UI-TWO-UNCERTAIN-JOBS",
+            "status": "PASS",
+            "priority": "P1",
+            "boundary": "Node VM executes actual Sidebar request/state functions bridged to actual public server functions in the shipped Apps Script mock. Only DOM/layout rendering is substituted; this is not a Chromium/live Sheets test.",
+            "expected": "Losing replies to A and B must not forget A request identity. Returning to A and retrying 10 must retain A=10, B=7 or explicitly require resolution before any new write.",
+            "transportFailures": [
+              1,
+              2
+            ],
+            "submitGuards": [
+              {
+                "nextCall": 1,
+                "jobId": "JOB-0002",
+                "qty": 10,
+                "disabled": false,
+                "busy": false,
+                "readyJob": true
+              },
+              {
+                "nextCall": 2,
+                "jobId": "JOB-0003",
+                "qty": 7,
+                "disabled": false,
+                "busy": false,
+                "readyJob": true
+              },
+              {
+                "nextCall": 3,
+                "jobId": "JOB-0002",
+                "qty": 10,
+                "disabled": false,
+                "busy": false,
+                "readyJob": true
+              }
+            ],
+            "firstUncertain": {
+              "rid": "rmx34n9mngcqe4r6",
+              "fn": "sfgRecordSewingTx",
+              "payload": {
+                "jobId": "JOB-0002",
+                "type": "SEND",
+                "qty": 10,
+                "date": "",
+                "reason": "",
+                "remark": "",
+                "cardJobId": "JOB-0002",
+                "requestId": "rmx34n9mngcqe4r6"
+              },
+              "mode": "send",
+              "jobId": "JOB-0002",
+              "message": "ยังยืนยันผลไม่ได้: การเชื่อมต่อขัดข้อง (injected reply lost AFTER successful server commit #1) — คำขออาจถูกบันทึกไปแล้วหรือไม่ก็ได้"
+            },
+            "uncertaintyAfterB": {
+              "rid": "rmx34n9n0pp64me9",
+              "fn": "sfgRecordSewingTx",
+              "payload": {
+                "jobId": "JOB-0003",
+                "type": "SEND",
+                "qty": 7,
+                "date": "",
+                "reason": "",
+                "remark": "",
+                "cardJobId": "JOB-0003",
+                "requestId": "rmx34n9n0pp64me9"
+              },
+              "mode": "send",
+              "jobId": "JOB-0003",
+              "message": "ยังยืนยันผลไม่ได้: การเชื่อมต่อขัดข้อง (injected reply lost AFTER successful server commit #2) — คำขออาจถูกบันทึกไปแล้วหรือไม่ก็ได้"
+            },
+            "requestIdOnReturn": "rmx34n9mngcqe4r6",
+            "firstRequestId": "rmx34n9mngcqe4r6",
+            "pendingARecognised": true,
+            "calls": [
+              {
+                "index": 1,
+                "payload": {
+                  "jobId": "JOB-0002",
+                  "type": "SEND",
+                  "qty": 10,
+                  "date": "",
+                  "reason": "",
+                  "remark": "",
+                  "cardJobId": "JOB-0002",
+                  "requestId": "rmx34n9mngcqe4r6"
+                },
+                "serverResponse": {
+                  "message": "JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                  "buckets": {
+                    "pendingSew": 10,
+                    "inRework": 0,
+                    "awaitingQC": 0,
+                    "awaitingRework": 0
+                  },
+                  "ok": true,
+                  "warnings": [],
+                  "refresh": true
+                }
+              },
+              {
+                "index": 2,
+                "payload": {
+                  "jobId": "JOB-0003",
+                  "type": "SEND",
+                  "qty": 7,
+                  "date": "",
+                  "reason": "",
+                  "remark": "",
+                  "cardJobId": "JOB-0003",
+                  "requestId": "rmx34n9n0pp64me9"
+                },
+                "serverResponse": {
+                  "message": "JOB-0003: ส่งเย็บ 7 · ส่งรวม 7 · รับคืน 0 · ค้างเย็บ 7 · สถานะ → ▶ กำลังทำ",
+                  "buckets": {
+                    "pendingSew": 7,
+                    "inRework": 0,
+                    "awaitingQC": 0,
+                    "awaitingRework": 0
+                  },
+                  "ok": true,
+                  "warnings": [],
+                  "refresh": true
+                }
+              },
+              {
+                "index": 3,
+                "payload": {
+                  "jobId": "JOB-0002",
+                  "type": "SEND",
+                  "qty": 10,
+                  "date": "",
+                  "reason": "",
+                  "remark": "",
+                  "cardJobId": "JOB-0002",
+                  "requestId": "rmx34n9mngcqe4r6"
+                },
+                "serverResponse": {
+                  "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · JOB-0002: ส่งเย็บ 10 · ส่งรวม 10 · รับคืน 0 · ค้างเย็บ 10 · สถานะ → ▶ กำลังทำ",
+                  "buckets": {
+                    "pendingSew": 10,
+                    "inRework": 0,
+                    "awaitingQC": 0,
+                    "awaitingRework": 0
+                  },
+                  "ok": true,
+                  "duplicate": true,
+                  "warnings": []
+                }
+              }
+            ],
+            "state": {
+              "sentA": 10,
+              "sentB": 7
+            }
+          }
+        ],
+        "summary": {
+          "PASS": 3,
+          "FAIL": 0
+        }
+      }
+    },
+    {
+      "name": "audit-queue-ack-followup",
+      "status": "PASS",
+      "exitCode": 0,
+      "error": null,
+      "results": {
+        "project": "/tmp/claude-0/-home-user-n8n-healer/6bfa1916-20b2-5d18-a8c7-5042386b3209/scratchpad/final127/base/sfg-production-control",
+        "runAt": "2026-11-30T10:30:29.843Z",
+        "scope": "Local Apps Script mock. Before-write control and after-persistence acknowledgement-error injection on DocumentProperties.setProperties; no Google account accessed.",
+        "cases": [
+          {
+            "mode": "before-write",
+            "status": "PASS",
+            "checks": [
+              {
+                "name": "Fault was injected",
+                "expected": true,
+                "actual": true,
+                "pass": true
+              },
+              {
+                "name": "Refresh/drain succeeds",
+                "expected": true,
+                "actual": true,
+                "pass": true
+              },
+              {
+                "name": "Business edit retained",
+                "expected": "Audit queue before-write acknowledgement",
+                "actual": "Audit queue before-write acknowledgement",
+                "pass": true
+              },
+              {
+                "name": "Exactly one audit record for one edit",
+                "expected": 1,
+                "actual": 1,
+                "pass": true
+              },
+              {
+                "name": "Queue has no unprocessed events",
+                "expected": 0,
+                "actual": 0,
+                "pass": true
+              }
+            ],
+            "durableEventAtFault": null,
+            "events": [
+              {
+                "logId": "LOG-MMX34N9T4C329AC",
+                "action": "SHEET_EDIT",
+                "entity": "DB_Orders",
+                "entityId": "PDN-6911-001",
+                "field": "Customer",
+                "oldValue": "Reg Hotel",
+                "newValue": "Audit queue before-write acknowledgement"
+              }
+            ],
+            "pending": 0,
+            "toasts": []
+          },
+          {
+            "mode": "after-write",
+            "status": "PASS",
+            "checks": [
+              {
+                "name": "Fault was injected",
+                "expected": true,
+                "actual": true,
+                "pass": true
+              },
+              {
+                "name": "Refresh/drain succeeds",
+                "expected": true,
+                "actual": true,
+                "pass": true
+              },
+              {
+                "name": "Business edit retained",
+                "expected": "Audit queue after-write acknowledgement",
+                "actual": "Audit queue after-write acknowledgement",
+                "pass": true
+              },
+              {
+                "name": "Exactly one audit record for one edit",
+                "expected": 1,
+                "actual": 1,
+                "pass": true
+              },
+              {
+                "name": "Queue has no unprocessed events",
+                "expected": 0,
+                "actual": 0,
+                "pass": true
+              },
+              {
+                "name": "Event existed durably before thrown acknowledgement",
+                "expected": true,
+                "actual": true,
+                "pass": true
+              }
+            ],
+            "durableEventAtFault": {
+              "logId": "LOG-MMX34N9XD5FF4F9",
+              "timestamp": {
+                "$d": 1795489200000
+              },
+              "user": "lead@sfg.test",
+              "action": "SHEET_EDIT",
+              "entity": "DB_Orders",
+              "entityId": "PDN-6911-001",
+              "field": "Customer",
+              "oldValue": "Reg Hotel",
+              "newValue": "Audit queue after-write acknowledgement",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล",
+              "source": "SHEET_EDIT"
+            },
+            "events": [
+              {
+                "logId": "LOG-MMX34N9XD5FF4F9",
+                "action": "SHEET_EDIT",
+                "entity": "DB_Orders",
+                "entityId": "PDN-6911-001",
+                "field": "Customer",
+                "oldValue": "Reg Hotel",
+                "newValue": "Audit queue after-write acknowledgement"
+              }
+            ],
+            "pending": 0,
+            "toasts": []
+          }
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "PASS": 3,
+    "FAIL": 0,
+    "ERROR": 0
+  }
+}

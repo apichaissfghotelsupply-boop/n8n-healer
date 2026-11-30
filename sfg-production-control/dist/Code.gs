@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.6
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.7
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -251,7 +251,7 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.6';
+var APP_VERSION = '1.2.7';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
@@ -2839,22 +2839,34 @@ function auditEventQueued_(logId) {
  * v1.2.5: ตั้งรูปแบบคอลัมน์ให้ “แถวที่จะเขียน” ก่อนเขียนทุกครั้ง (prepareAuditRows_) ไม่พึ่ง flag ปรับรูปแบบทั้งไฟล์
  *         ตั้งไม่สำเร็จ = throw (err.auditFormat) ก่อนเขียนสิ่งใด → ทางคิว: เหตุการณ์ยังอยู่ในคิวพร้อมรหัสเดิม รอเขียนรอบถัดไป
  *         opt.unformatted ใช้เฉพาะทางสำรองที่ไม่มีคิวให้รอ (writeAuditFallback_)
+ * v1.2.7: คืนรายละเอียด { written, start, unconfirmed } — unconfirmed[รหัส] = มีแถวของรหัสนั้นแล้ว แต่แถวยังมีข้อมูลกู้คืน
+ *         (ยังซ่อม/ยืนยันค่าไม่เสร็จ) → drain ต้องไม่ลบสำเนาในคิวของรหัสนั้น · known = รหัสที่รู้แล้วว่ามีแถวรอซ่อม (นับว่ามีแถวแล้ว ไม่เขียนซ้ำ)
  */
-function appendAuditEventsOnce_(events, opt) {
+function appendAuditCore_(events, opt, known) {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: appendAuditEventsOnce_ ต้องเรียกภายใต้ Document Lock');
-  if (!events.length) return 0;
+  var out = { written: 0, start: 0, unconfirmed: {} };
+  if (!events.length) return out;
   var c = jKeys_({}, 'changelog'), seen = {};
   var todo = events.filter(function (r) {
     if (!r.logId) r.logId = newAuditEventId_();
-    if (c.keys[r.logId] || seen[r.logId]) return false;
+    if (known && known[r.logId]) { out.unconfirmed[r.logId] = true; return false; }
+    var rows = c.keys[r.logId];
+    if (rows && rows.length) {
+      if (auditRowPendingRepair_(c.tb, rows[0])) out.unconfirmed[r.logId] = true;
+      return false;
+    }
+    if (seen[r.logId]) return false;
     seen[r.logId] = true;
     return true;
   });
-  if (!todo.length) return 0;
+  if (!todo.length) return out;
   if (!(opt && opt.unformatted)) prepareAuditRows_(c.tb, todo.length);
-  appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
-  return todo.length;
+  out.start = appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
+  out.written = todo.length;
+  return out;
 }
+/** รูปแบบเดิม (v1.2.2–v1.2.6): คืนจำนวนแถวที่เขียนใหม่ */
+function appendAuditEventsOnce_(events, opt) { return appendAuditCore_(events, opt).written; }
 /**
  * ตั้งรูปแบบคอลัมน์ตามชนิดข้อมูล (ข้อความ '@' / วันเวลา) ให้ n แถวท้ายตารางที่กำลังจะเขียน (v1.2.5)
  * ล้มเหลว = throw โดยยังไม่เขียนข้อมูล — ไฟล์อัปเกรดที่คอลัมน์ยังเป็น General จะไม่เขียน "000777" ลงเป็น 777
@@ -2878,41 +2890,96 @@ function prepareAuditRows_(tb, n) {
  * v1.2.6: แถวนี้เองคือที่เก็บถาวรของข้อมูลกู้คืน — ต่อท้าย Reason ด้วย AUDIT_RAW_TAG + JSON ค่าตามต้นทาง (รหัสเหตุการณ์ + Reason เดิม)
  *         แล้วทุกครั้งที่ drain (รีเฟรช / คำสั่งจากฟอร์ม / แก้ไขตรงครั้งถัดไป) จะซ่อมช่อง Entity ID / Field / Old / New ให้ตรงตามต้นทาง
  *         (repairDegradedAuditRows_) และทิ้งข้อมูลกู้คืนเมื่อแถวถูกต้องแล้วเท่านั้น
+ * v1.2.7: จำแถวแรกที่รอซ่อมไว้ด้วย (best effort — ถ้า Properties ใช้ไม่ได้ การไล่ย้อนจากท้ายตารางยังค้นพบ)
  */
 function writeAuditFallback_(ev) {
-  try { appendAuditEventsOnce_([ev]); return { degraded: false }; } catch (e) {
+  try { appendAuditCore_([ev]); return { degraded: false }; } catch (e) {
     if (!e || !e.auditFormat) throw e;
     var d = {};
     for (var k in ev) d[k] = ev[k];
     var raw = { id: ev.logId, r: ev.reason || '', e: ev.entityId, f: ev.field, o: ev.oldValue, n: ev.newValue };
     d.reason = (ev.reason || '') + ' · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลงชั่วคราว (ระบบจะซ่อมให้เองเมื่อบริการกลับมา) — ค่าตามต้นทาง: รหัส "' + ev.entityId +
       '" · ค่าเดิม "' + ev.oldValue + '" · ค่าใหม่ "' + ev.newValue + '" ' + AUDIT_RAW_TAG + JSON.stringify(raw);
-    appendAuditEventsOnce_([d], { unformatted: true });
+    var res = appendAuditCore_([d], { unformatted: true });
+    if (res.start) setAuditRawHint_(res.start, false);
     return { degraded: true };
   }
 }
-/* ---------------- ซ่อมแถวที่บันทึกแบบลดระดับ (v1.2.6) ----------------
+/* ---------------- ซ่อมแถวที่บันทึกแบบลดระดับ (v1.2.6 · การค้นพบแบบไม่จำกัดขอบเขต v1.2.7) ----------------
  * ข้อมูลกู้คืนอยู่ท้ายช่อง Reason ของแถวนั้นเอง: AUDIT_RAW_TAG ตามด้วย JSON {id, r, e, f, o, n} (รหัส LOG-M · Reason เดิม · รหัส · ฟิลด์ · ค่าเดิม · ค่าใหม่)
- * ค้นเฉพาะช่วงท้าย AUDIT_REPAIR_TAIL แถว: แถวแบบลดระดับเกิดได้เฉพาะช่วงที่ตั้งรูปแบบ LOG_Changes ไม่ได้ ซึ่งคำสั่งจากฟอร์มก็บันทึกไม่ได้เช่นกัน
- * และทุกเส้นทางที่เขียน LOG_Changes ได้ (คำสั่งจากฟอร์ม / รีเฟรช / แก้ไขตรง) จะซ่อมก่อนเขียนแถวของตัวเอง → แถวที่รอซ่อมอยู่ใกล้ท้ายตารางเสมอ
+ * v1.2.7 — การค้นพบไม่มีขอบเขตตายตัว (v1.2.6 ค้นแค่ 500 แถวท้าย → แถวที่ 501 ย้อนขึ้นไปหลุดทั้งจากการซ่อมและรายการรอซ่อม):
+ *   1) ไล่ย้อนจากท้ายตารางทีละ AUDIT_SCAN_CHUNK แถวตราบที่ช่วงนั้นยังพบข้อมูลกู้คืน — แถวลดระดับของช่วงที่บริการมีปัญหาเกิดต่อกันที่ท้ายตาราง
+ *      (ระหว่างนั้นคำสั่งจากฟอร์มบันทึกไม่ได้ และหลังบริการกลับมาทุกเส้นทางที่เขียน LOG_Changes ซ่อมก่อนเขียนแถวของตัวเอง) จึงพบครบไม่ว่ากี่แถว
+ *   2) จุดที่จำไว้ (Document Property SFG_AUDIT_RAW_FROM = แถวแรกที่ยังรอซ่อม) — กรณีซ่อมไม่จบแล้วมีแถวใหม่ต่อท้าย เช่น ตรวจค่ากลับไม่ผ่าน
+ *   3) ครั้งแรกหลังอัปเกรดเป็น v1.2.7 ค้นทั้งตารางหนึ่งครั้ง (รองรับข้อมูลกู้คืนที่ v1.2.6 เขียนไว้) · เมนูตรวจความถูกต้องค้นทั้งตารางทุกครั้ง
+ * ซ่อมสูงสุด AUDIT_REPAIR_BATCH แถวต่อรอบ — ที่เหลือคือจุดที่จำไว้ ทำต่อรอบถัดไป
  */
 var AUDIT_RAW_TAG = '[[SFG-RAW]]';
-var AUDIT_REPAIR_TAIL = 500;
+var AUDIT_SCAN_CHUNK = 500;      // อ่านคอลัมน์ Reason ครั้งละกี่แถว (ขนาดช่วงอ่าน ไม่ใช่ขอบเขตการค้น)
+var AUDIT_REPAIR_MARGIN = 500;   // เผื่อแถวถูกลบเหนือจุดที่จำไว้
+var AUDIT_REPAIR_BATCH = 2000;   // ซ่อมสูงสุดต่อรอบ
+var AUDIT_RAW_FROM_KEY = 'SFG_AUDIT_RAW_FROM';
+var AUDIT_RAW_SCANNED_KEY = 'SFG_AUDIT_RAW_SCANNED';
 var AUDIT_REPAIRED_NOTE = ' · ระบบซ่อมช่องรหัส/ค่าเดิม/ค่าใหม่ให้ตรงตามต้นทางแล้ว (ครั้งแรกบันทึกแบบลดระดับ)';
-/** แถวที่บันทึกแบบลดระดับและยังมีข้อมูลกู้คืน (อ่านอย่างเดียว) — ข้อมูลกู้คืนเสียหรือรหัสไม่ตรงกับแถว = ไม่แตะ */
-function degradedAuditRows_(tb) {
+/** จุดที่จำไว้ (best effort): { row: แถวแรกที่ยังรอซ่อม | null, scanned: เคยค้นทั้งตารางหลังอัปเกรดแล้ว } — อ่านไม่ได้ = ค้นทั้งตาราง */
+function auditRawHint_() {
+  try {
+    var p = PropertiesService.getDocumentProperties(), row = num_(p.getProperty(AUDIT_RAW_FROM_KEY));
+    return { row: row >= 2 ? row : null, scanned: p.getProperty(AUDIT_RAW_SCANNED_KEY) === '1' };
+  } catch (e) { return { row: null, scanned: false }; }
+}
+/** บันทึกจุดที่จำไว้ (best effort) — row = null ล้าง · exact = แทนค่าเดิม · ไม่ exact = เก็บแถวที่น้อยกว่า */
+function setAuditRawHint_(row, exact) {
+  try {
+    var p = PropertiesService.getDocumentProperties(), cur = num_(p.getProperty(AUDIT_RAW_FROM_KEY));
+    if (row === null) { if (cur) p.deleteProperty(AUDIT_RAW_FROM_KEY); return; }
+    if (!exact && cur >= 2 && cur <= row) return;
+    p.setProperty(AUDIT_RAW_FROM_KEY, String(row));
+  } catch (e) { /* การไล่ย้อนจากท้ายตาราง + การค้นทั้งตารางของเมนูตรวจ ยังค้นพบได้ */ }
+}
+function markAuditRawScanned_() {
+  try { PropertiesService.getDocumentProperties().setProperty(AUDIT_RAW_SCANNED_KEY, '1'); } catch (e) { /* ครั้งถัดไปค้นทั้งตารางอีกครั้ง */ }
+}
+/**
+ * แถวที่บันทึกแบบลดระดับและยังมีข้อมูลกู้คืน (อ่านอย่างเดียว · เรียงตามแถว) — ข้อมูลกู้คืนเสียหรือรหัสไม่ตรงกับแถว = ไม่แตะ
+ * full = ค้นทั้งตาราง (เมนูตรวจความถูกต้อง) · ไม่ full = การค้นพบของ drain (ดูหัวข้อด้านบน)
+ */
+function degradedAuditRows_(tb, full) {
   tb = tb || openTable_('changelog');
-  var sh = tb.sh, last = sh.getLastRow(), rc = tb.col.reason, ic = tb.col.logId, out = [];
+  var sh = tb.sh, last = sh.getLastRow(), rc = tb.col.reason, ic = tb.col.logId, out = [], seen = {};
   if (last < 2 || rc === undefined || ic === undefined) return out;
-  var base = Math.max(2, last - AUDIT_REPAIR_TAIL + 1), n = last - base + 1;
-  var reasons = sh.getRange(base, rc + 1, n, 1).getValues();
-  for (var i = 0; i < n; i++) {
-    var s = reasons[i][0];
-    if (typeof s !== 'string' || s.indexOf(AUDIT_RAW_TAG) < 0) continue;
-    var p = auditRawOf_(s);
-    if (!p || str_(sh.getRange(base + i, ic + 1).getValue()) !== str_(p.id)) continue;
-    out.push({ row: base + i, id: str_(p.id), p: p });
+  var take = function (start, end) { // ค้นช่วง [start..end] ทีละ AUDIT_SCAN_CHUNK แถว · คืนจำนวนเซลล์ที่มีเครื่องหมายข้อมูลกู้คืน
+    var hits = 0;
+    for (var s = start; s <= end; s += AUDIT_SCAN_CHUNK) {
+      var e = Math.min(end, s + AUDIT_SCAN_CHUNK - 1), vals = sh.getRange(s, rc + 1, e - s + 1, 1).getValues();
+      for (var i = 0; i < vals.length; i++) {
+        var r = s + i, v = vals[i][0];
+        if (typeof v !== 'string' || v.indexOf(AUDIT_RAW_TAG) < 0) continue;
+        hits++;
+        if (seen[r]) continue;
+        seen[r] = true;
+        var p = auditRawOf_(v);
+        if (!p || str_(sh.getRange(r, ic + 1).getValue()) !== str_(p.id)) continue;
+        out.push({ row: r, id: str_(p.id), p: p });
+      }
+    }
+    return hits;
+  };
+  if (full) take(2, last);
+  else {
+    var end = last, lowest = last + 1;
+    while (end >= 2) { // 1) ไล่ย้อนจากท้ายตาราง
+      var start = Math.max(2, end - AUDIT_SCAN_CHUNK + 1);
+      lowest = start;
+      if (!take(start, end)) break;
+      end = start - 1;
+    }
+    var hint = auditRawHint_(); // 2) จุดที่จำไว้ · 3) ค้นทั้งตารางครั้งแรกหลังอัปเกรด
+    var from = !hint.scanned ? 2 : (hint.row ? Math.max(2, hint.row - AUDIT_REPAIR_MARGIN) : lowest);
+    if (from < lowest) take(from, lowest - 1);
+    if (!hint.scanned) markAuditRawScanned_();
   }
+  out.sort(function (a, b) { return a.row - b.row; });
   return out;
 }
 /** อ่านข้อมูลกู้คืนจาก Reason: ลองทุกตำแหน่งของ AUDIT_RAW_TAG จนได้ JSON ที่สมบูรณ์ถึงท้ายข้อความ (ค่าของผู้ใช้อาจมีข้อความเดียวกับ tag) */
@@ -2925,60 +2992,96 @@ function auditRawOf_(s) {
   }
   return null;
 }
+/** แถวนี้ยังมีข้อมูลกู้คืนที่ใช้ได้ (ยังซ่อม/ยืนยันค่าไม่เสร็จ) หรือไม่ */
+function auditRowPendingRepair_(tb, row) {
+  if (tb.col.reason === undefined) return false;
+  var s = tb.sh.getRange(row, tb.col.reason + 1).getValue();
+  return typeof s === 'string' && s.indexOf(AUDIT_RAW_TAG) >= 0 && !!auditRawOf_(s);
+}
 /**
- * ซ่อมแถวที่บันทึกแบบลดระดับ (ต้องถือ Lock) — คืนจำนวนแถวที่ซ่อมสำเร็จ
- * ต่อแถว: ตั้งรูปแบบคอลัมน์ของแถวนั้น (ล้ม = throw auditFormat — ข้อมูลกู้คืนยังอยู่ครบ) → เขียน Entity ID / Field / Old / New ตามต้นทาง
- *         → อ่านกลับเทียบทุกตัวอักษร → ตรงแล้วจึงคืน Reason เดิม (ทิ้งข้อมูลกู้คืน) · ยังไม่ตรง = เก็บข้อมูลกู้คืนไว้ลองรอบหน้า
+ * ซ่อมแถวที่บันทึกแบบลดระดับ (ต้องถือ Lock) — คืน { fixed, pending: {รหัส: แถว ที่ยังรอซ่อม}, remaining }
+ * ลำดับ: ค้นพบ → จำแถวแรกที่รอซ่อมไว้ก่อนลงมือ → ตั้งรูปแบบช่วงแถว (ล้ม = throw auditFormat — ข้อมูลกู้คืนและสำเนาในคิวยังอยู่ครบ)
+ *        → เขียน Entity ID / Field / Old / New ตามต้นทาง (ทีละช่วงแถวติดกัน) → อ่านกลับเทียบค่าและชนิดทุกช่อง
+ *        → แถวที่ตรงครบจึงคืน Reason เดิม (ทิ้งข้อมูลกู้คืน) · ยังไม่ตรง = เก็บไว้ (pending) ลองรอบถัดไป และ drain ไม่ลบสำเนาในคิวของรหัสนั้น
  * รหัส LOG-M · เวลา · ผู้แก้ ของแถวไม่เปลี่ยน และไม่เพิ่มแถว
  */
 function repairDegradedAuditRows_() {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: repairDegradedAuditRows_ ต้องเรียกภายใต้ Document Lock');
-  var tb = openTable_('changelog'), sh = tb.sh, list = degradedAuditRows_(tb), fixed = 0;
-  list.forEach(function (d) {
-    try { applyColumnFormats_(tb.t, sh, tb.header, d.row, 1); } catch (e) {
-      var fe = new Error('ระบบเตรียมรูปแบบคอลัมน์ข้อความของ ' + sh.getName() + ' ไม่สำเร็จ (' + shortErr_(e) + ') — ยังซ่อมประวัติ ' + d.id + ' ไม่ได้ (ข้อมูลกู้คืนยังอยู่ครบ)');
-      fe.auditFormat = true;
-      throw fe;
-    }
-    var want = { entityId: d.p.e, field: d.p.f, oldValue: d.p.o, newValue: d.p.n }, keys = [];
-    for (var k in want) if (want[k] !== undefined && want[k] !== null && tb.col[k] !== undefined) keys.push(k);
-    if (!keys.length) return;
-    var cols = keys.map(function (x) { return tb.col[x]; }).sort(function (a, b) { return a - b; });
-    var c0 = cols[0], width = cols[cols.length - 1] - c0 + 1, back;
-    if (width === cols.length) { // คอลัมน์ติดกัน (Entity ID → New Value) → เขียน/อ่านครั้งเดียว
-      var vals = new Array(width);
-      keys.forEach(function (x) { vals[tb.col[x] - c0] = String(want[x]); });
-      sh.getRange(d.row, c0 + 1, 1, width).setValues([vals]);
-      var got = sh.getRange(d.row, c0 + 1, 1, width).getValues()[0];
-      back = function (x) { return got[tb.col[x] - c0]; };
-    } else {
-      keys.forEach(function (x) { sh.getRange(d.row, tb.col[x] + 1).setValue(String(want[x])); });
-      back = function (x) { return sh.getRange(d.row, tb.col[x] + 1).getValue(); };
-    }
-    var ok = keys.every(function (x) { var v = back(x); return typeof v === 'string' && v === String(want[x]); });
-    if (!ok) return;
-    sh.getRange(d.row, tb.col.reason + 1).setValue(String(d.p.r || '') + AUDIT_REPAIRED_NOTE);
-    fixed++;
+  var tb = openTable_('changelog'), sh = tb.sh, res = { fixed: 0, pending: {}, remaining: 0 };
+  var list = degradedAuditRows_(tb, false);
+  if (!list.length) { setAuditRawHint_(null); return res; }
+  setAuditRawHint_(list[0].row, true);
+  list.forEach(function (d) { res.pending[d.id] = d.row; });
+  res.remaining = list.length;
+  var batch = list.slice(0, AUDIT_REPAIR_BATCH), r0 = batch[0].row, r1 = batch[batch.length - 1].row;
+  try { applyColumnFormats_(tb.t, sh, tb.header, r0, r1 - r0 + 1); } catch (e) {
+    var fe = new Error('ระบบเตรียมรูปแบบคอลัมน์ข้อความของ ' + sh.getName() + ' ไม่สำเร็จ (' + shortErr_(e) + ') — ยังซ่อมประวัติที่บันทึกแบบลดระดับ ' + list.length + ' รายการไม่ได้ (ข้อมูลกู้คืนยังอยู่ครบ)');
+    fe.auditFormat = true;
+    throw fe;
+  }
+  var KEYS = ['entityId', 'field', 'oldValue', 'newValue'].filter(function (k) { return tb.col[k] !== undefined; });
+  var want = function (d, k) { var v = ({ entityId: d.p.e, field: d.p.f, oldValue: d.p.o, newValue: d.p.n })[k]; return v === undefined || v === null ? null : String(v); };
+  var cols = KEYS.map(function (k) { return tb.col[k]; }).sort(function (a, b) { return a - b; });
+  var c0 = cols[0], width = cols.length ? cols[cols.length - 1] - c0 + 1 : 0, contiguous = cols.length > 0 && width === cols.length;
+  var whole = function (d) { return contiguous && KEYS.every(function (k) { return want(d, k) !== null; }); };
+  var runs = []; // ช่วงแถวติดกันที่ข้อมูลกู้คืนครบทุกช่อง → เขียน/อ่านครั้งเดียวต่อช่วง · นอกนั้นทำทีละเซลล์
+  batch.forEach(function (d) {
+    var lr = runs[runs.length - 1];
+    if (whole(d) && lr && lr.block && lr.rows[lr.rows.length - 1].row === d.row - 1) lr.rows.push(d);
+    else runs.push({ block: whole(d), rows: [d] });
   });
-  return fixed;
+  runs.forEach(function (run) {
+    var first = run.rows[0].row, n = run.rows.length;
+    if (run.block) {
+      sh.getRange(first, c0 + 1, n, width).setValues(run.rows.map(function (d) {
+        var a = new Array(width);
+        KEYS.forEach(function (k) { a[tb.col[k] - c0] = want(d, k); });
+        return a;
+      }));
+      var got = sh.getRange(first, c0 + 1, n, width).getValues();
+      run.rows.forEach(function (d, i) { d.ok = KEYS.every(function (k) { var v = got[i][tb.col[k] - c0]; return typeof v === 'string' && v === want(d, k); }); });
+    } else {
+      var d = run.rows[0], ks = KEYS.filter(function (k) { return want(d, k) !== null; });
+      ks.forEach(function (k) { sh.getRange(d.row, tb.col[k] + 1).setValue(want(d, k)); });
+      d.ok = ks.length > 0 && ks.every(function (k) { var v = sh.getRange(d.row, tb.col[k] + 1).getValue(); return typeof v === 'string' && v === want(d, k); });
+    }
+  });
+  var ok = batch.filter(function (d) { return d.ok; }), group = [];
+  var flush = function () {
+    if (!group.length) return;
+    sh.getRange(group[0].row, tb.col.reason + 1, group.length, 1).setValues(group.map(function (d) { return [String(d.p.r || '') + AUDIT_REPAIRED_NOTE]; }));
+    group = [];
+  };
+  ok.forEach(function (d) { if (group.length && group[group.length - 1].row !== d.row - 1) flush(); group.push(d); });
+  flush();
+  ok.forEach(function (d) { delete res.pending[d.id]; });
+  res.fixed = ok.length;
+  var rest = Object.keys(res.pending).map(function (k) { return res.pending[k]; });
+  res.remaining = rest.length;
+  setAuditRawHint_(rest.length ? Math.min.apply(null, rest) : null, true);
+  return res;
 }
 /**
  * เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว
  * v1.2.5: ลบออกจากคิวหลังเขียนลงแถวที่ตั้งรูปแบบข้อความแล้วเท่านั้น (ตั้งไม่ได้ → appendAuditEventsOnce_ throw ก่อนเขียน → ไม่ลบ)
- * v1.2.6: ซ่อมแถวที่บันทึกแบบลดระดับก่อนเสมอ (__auditRepaired = จำนวนที่ซ่อมได้) — ซ่อมไม่ได้ = throw ก่อนลบคิว
- *         (สำเนาในคิวของเหตุการณ์เดียวกันจึงยังอยู่ และข้อมูลกู้คืนในแถวยังอยู่)
+ * v1.2.6: ซ่อมแถวที่บันทึกแบบลดระดับก่อนเสมอ — ซ่อมไม่ได้ = throw ก่อนลบคิว
+ * v1.2.7: ลบสำเนาในคิวเฉพาะรหัสที่แถวถูกต้องแล้ว — แถวที่ยังมีข้อมูลกู้คืน (ยืนยันค่าไม่ผ่าน / ยังไม่ถึงรอบ) เก็บสำเนาในคิวไว้
+ *         (__auditRepaired = ซ่อมได้รอบนี้ · __auditRepairPending = ยังรอซ่อม)
  */
-var __auditRepaired = 0;
+var __auditRepaired = 0, __auditRepairPending = 0;
 function drainAuditQueue_() {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: drainAuditQueue_ ต้องเรียกภายใต้ Document Lock');
   __auditRepaired = 0;
-  __auditRepaired = repairDegradedAuditRows_();
+  __auditRepairPending = 0;
+  var rep = repairDegradedAuditRows_();
+  __auditRepaired = rep.fixed;
+  __auditRepairPending = rep.remaining;
   var q = pendingAuditEvents_();
   if (!q.length) return 0;
-  var n = appendAuditEventsOnce_(q);
+  var res = appendAuditCore_(q, null, rep.pending);
   var props = PropertiesService.getDocumentProperties();
-  q.forEach(function (r) { props.deleteProperty(r._key); });
-  return n;
+  q.forEach(function (r) { if (!res.unconfirmed[r.logId]) props.deleteProperty(r._key); });
+  return res.written;
 }
 var __auditDrainErr = '';
 /** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า · สาเหตุล่าสุดอยู่ใน __auditDrainErr) */
@@ -3003,10 +3106,12 @@ function pendingRequests_() {
       out.push({ kind: 'audit', requestId: str_(r.logId), action: 'บันทึกประวัติการแก้ไขตรง (' + str_(r.entity) + ' · ' + str_(r.field) + ')', target: str_(r.entityId), user: str_(r.user), startedAt: str_(r.timestamp), attempts: 0, lastError: 'ยังไม่ได้เขียนลง LOG_Changes' });
     });
   } catch (e2) { /* ignore */ }
-  try { // v1.2.6: แถวที่บันทึกแบบลดระดับและยังรอซ่อม
-    degradedAuditRows_().forEach(function (d) {
+  try { // v1.2.6: แถวที่บันทึกแบบลดระดับและยังรอซ่อม · v1.2.7: ค้นทั้งตาราง และจำแถวแรกไว้ให้การซ่อมรอบถัดไปค้นพบแน่นอน
+    var deg = degradedAuditRows_(null, true);
+    deg.forEach(function (d) {
       out.push({ kind: 'audit-repair', requestId: d.id, action: 'ซ่อมค่าข้อความของประวัติการแก้ไขตรง (' + str_(d.p.f) + ')', target: str_(d.p.e), user: '', startedAt: '', attempts: 0, lastError: 'ช่อง Entity ID / Old / New ยังรอซ่อมจากข้อมูลกู้คืนในช่อง Reason' });
     });
+    if (deg.length) setAuditRawHint_(deg[0].row, false);
   } catch (e3) { /* ignore */ }
   return out;
 }
@@ -5150,6 +5255,7 @@ function refreshAll_() {
     // v1.2.6: drain ซ่อมแถวที่ทางสำรองบันทึกแบบลดระดับก่อน (ช่อง Entity ID / Old / New กลับเป็นข้อความตรงตามต้นทาง)
     var aud = drainAuditQueueSafe_();
     if (__auditRepaired > 0) note += ' · ซ่อมค่าข้อความของประวัติที่บันทึกแบบลดระดับ ' + __auditRepaired + ' รายการ'; // v1.2.6
+    if (aud >= 0 && __auditRepairPending > 0) note += ' · ยังรอซ่อม ' + __auditRepairPending + ' รายการ (ทำต่อเมื่อรีเฟรชหรือบันทึกครั้งถัดไป)'; // v1.2.7
     if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
     else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว' + (__auditDrainErr ? ': ' + __auditDrainErr : '') + ')';
     clearTableCache_();

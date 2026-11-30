@@ -1,0 +1,121 @@
+{
+  "target": "src",
+  "cases": [
+    {
+      "id": "TWO-DISTINCT-PDNS",
+      "ids": [
+        "12345.10",
+        "12345.1"
+      ],
+      "before": [
+        "",
+        ""
+      ],
+      "second": {
+        "ok": false,
+        "conflict": true,
+        "legacy": false,
+        "abandoned": false,
+        "requestId": "TWO-ORDERS",
+        "previous": {
+          "message": "บันทึกการแก้ไข 12345.10 แล้ว"
+        },
+        "recoveredPrevious": false,
+        "warnings": [],
+        "message": "ไม่บันทึก: รหัสคำขอนี้ถูกใช้บันทึกรายการที่ข้อมูลต่างจากครั้งนี้ไปแล้ว — รายการที่บันทึกไว้: บันทึกการแก้ไข 12345.10 แล้ว · ข้อมูลที่ส่งมาครั้งนี้ (รวมยอดที่แก้) ยังไม่ถูกบันทึก — ตรวจยอดล่าสุดก่อน ถ้าต้องการบันทึกเพิ่มจริงให้กด “บันทึกเป็นรายการใหม่”"
+      },
+      "afterSameId": [
+        "CHECKED",
+        ""
+      ],
+      "afterFreshId": [
+        "CHECKED",
+        "CHECKED"
+      ],
+      "controlsPass": true,
+      "status": "PASS"
+    },
+    {
+      "id": "TEXT-CONTROL",
+      "original": "SO-12345.10",
+      "edited": "SO-12345.1",
+      "savedFirst": "SO-12345.10",
+      "repeat": {
+        "ok": true,
+        "duplicate": true,
+        "conflict": false
+      },
+      "changed": {
+        "ok": false,
+        "duplicate": false,
+        "conflict": true
+      },
+      "savedAfterChanged": "SO-12345.10",
+      "newRequest": {
+        "ok": true,
+        "duplicate": false,
+        "conflict": false
+      },
+      "savedWithFreshId": "SO-12345.1",
+      "controlsPass": true,
+      "status": "PASS"
+    },
+    {
+      "id": "SO-DECIMAL-TEXT",
+      "original": "12345.10",
+      "edited": "12345.1",
+      "savedFirst": "12345.10",
+      "repeat": {
+        "ok": true,
+        "duplicate": true,
+        "conflict": false
+      },
+      "changed": {
+        "ok": false,
+        "duplicate": false,
+        "conflict": true
+      },
+      "savedAfterChanged": "12345.10",
+      "newRequest": {
+        "ok": true,
+        "duplicate": false,
+        "conflict": false
+      },
+      "savedWithFreshId": "12345.1",
+      "controlsPass": true,
+      "status": "PASS"
+    },
+    {
+      "id": "SO-LONG-ID",
+      "original": "9007199254740992",
+      "edited": "9007199254740993",
+      "savedFirst": "9007199254740992",
+      "repeat": {
+        "ok": true,
+        "duplicate": true,
+        "conflict": false
+      },
+      "changed": {
+        "ok": false,
+        "duplicate": false,
+        "conflict": true
+      },
+      "savedAfterChanged": "9007199254740992",
+      "newRequest": {
+        "ok": true,
+        "duplicate": false,
+        "conflict": false
+      },
+      "savedWithFreshId": "9007199254740993",
+      "controlsPass": true,
+      "status": "PASS"
+    },
+    {
+      "id": "SO-LEADING-ZERO-STOCK-SETUP",
+      "expected": "001234",
+      "actual": "001234",
+      "actualType": "string",
+      "status": "PASS"
+    }
+  ]
+}

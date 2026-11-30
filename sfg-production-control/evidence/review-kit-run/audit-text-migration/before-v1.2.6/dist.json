@@ -1,0 +1,147 @@
+{
+  "target": "dist",
+  "cases": [
+    {
+      "entry": "onEdit",
+      "inject": false,
+      "fired": 0,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": null,
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N39GEB0234",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N39GEB0234",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "pass": true
+    },
+    {
+      "entry": "onEdit",
+      "inject": true,
+      "fired": 1,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": null,
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N3D5DFD6B8",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N3D5DFD6B8",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "pass": true
+    },
+    {
+      "entry": "refresh",
+      "inject": false,
+      "fired": 0,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": {
+        "changes": [],
+        "queue": [
+          {
+            "id": "LOG-MMX34N3G9171194",
+            "old": "000777",
+            "value": "001234"
+          }
+        ]
+      },
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N3G9171194",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N3G9171194",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "pass": true
+    },
+    {
+      "entry": "refresh",
+      "inject": true,
+      "fired": 1,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": {
+        "changes": [],
+        "queue": [
+          {
+            "id": "LOG-MMX34N3KMBA4B30",
+            "old": "000777",
+            "value": "001234"
+          }
+        ]
+      },
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N3KMBA4B30",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX34N3KMBA4B30",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "pass": true
+    }
+  ]
+}
