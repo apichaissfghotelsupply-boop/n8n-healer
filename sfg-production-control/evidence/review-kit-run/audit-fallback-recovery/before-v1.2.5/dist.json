@@ -1,0 +1,305 @@
+{
+  "target": "dist",
+  "cases": [
+    {
+      "name": "Normal",
+      "queueMode": "healthy",
+      "blockFormat": false,
+      "eventId": "LOG-MMX2W0G9FF99210",
+      "source": {
+        "pdn": "004567",
+        "oldValue": "000777",
+        "newValue": "001234"
+      },
+      "fault": {
+        "attempts": 1,
+        "acknowledgedAsError": 0,
+        "queueStored": true,
+        "readFailures": 0,
+        "formatFailures": 0
+      },
+      "before": {
+        "rows": [
+          {
+            "id": "LOG-MMX2W0G9FF99210",
+            "entityId": "004567",
+            "oldValue": "000777",
+            "newValue": "001234",
+            "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+          }
+        ],
+        "pending": []
+      },
+      "after": [
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0G9FF99210",
+              "entityId": "004567",
+              "oldValue": "000777",
+              "newValue": "001234",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+            }
+          ],
+          "pending": []
+        },
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0G9FF99210",
+              "entityId": "004567",
+              "oldValue": "000777",
+              "newValue": "001234",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+            }
+          ],
+          "pending": []
+        }
+      ],
+      "toasts": [],
+      "pass": true
+    },
+    {
+      "name": "Queue unavailable only",
+      "queueMode": "unavailable",
+      "blockFormat": false,
+      "eventId": "LOG-MMX2W0GCV15B99D",
+      "source": {
+        "pdn": "004567",
+        "oldValue": "000777",
+        "newValue": "001234"
+      },
+      "fault": {
+        "attempts": 1,
+        "acknowledgedAsError": 1,
+        "queueStored": false,
+        "readFailures": 0,
+        "formatFailures": 0
+      },
+      "before": {
+        "rows": [
+          {
+            "id": "LOG-MMX2W0GCV15B99D",
+            "entityId": "004567",
+            "oldValue": "000777",
+            "newValue": "001234",
+            "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+          }
+        ],
+        "pending": []
+      },
+      "after": [
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GCV15B99D",
+              "entityId": "004567",
+              "oldValue": "000777",
+              "newValue": "001234",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+            }
+          ],
+          "pending": []
+        },
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GCV15B99D",
+              "entityId": "004567",
+              "oldValue": "000777",
+              "newValue": "001234",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+            }
+          ],
+          "pending": []
+        }
+      ],
+      "toasts": [],
+      "pass": true
+    },
+    {
+      "name": "Formatting unavailable only",
+      "queueMode": "healthy",
+      "blockFormat": true,
+      "eventId": "LOG-MMX2W0GG004824C",
+      "source": {
+        "pdn": "004567",
+        "oldValue": "000777",
+        "newValue": "001234"
+      },
+      "fault": {
+        "attempts": 1,
+        "acknowledgedAsError": 0,
+        "queueStored": true,
+        "readFailures": 0,
+        "formatFailures": 2
+      },
+      "before": {
+        "rows": [],
+        "pending": [
+          "LOG-MMX2W0GG004824C"
+        ]
+      },
+      "after": [
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GG004824C",
+              "entityId": "004567",
+              "oldValue": "000777",
+              "newValue": "001234",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+            }
+          ],
+          "pending": []
+        },
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GG004824C",
+              "entityId": "004567",
+              "oldValue": "000777",
+              "newValue": "001234",
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล"
+            }
+          ],
+          "pending": []
+        }
+      ],
+      "toasts": [
+        "⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (ระบบเตรียมรูปแบบคอลัมน์ข้อความของ LOG_Changes ไม่สำเร็จ (Temporary log format failure) — ยังไม่ได้เขียนประวัติ) — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป"
+      ],
+      "pass": true
+    },
+    {
+      "name": "Queue and formatting unavailable",
+      "queueMode": "unavailable",
+      "blockFormat": true,
+      "eventId": "LOG-MMX2W0GJI3CC0EF",
+      "source": {
+        "pdn": "004567",
+        "oldValue": "000777",
+        "newValue": "001234"
+      },
+      "fault": {
+        "attempts": 1,
+        "acknowledgedAsError": 1,
+        "queueStored": false,
+        "readFailures": 0,
+        "formatFailures": 2
+      },
+      "before": {
+        "rows": [
+          {
+            "id": "LOG-MMX2W0GJI3CC0EF",
+            "entityId": 4567,
+            "oldValue": 777,
+            "newValue": 1234,
+            "reason": "แก้ไขตรงในแท็บฐานข้อมูล · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส \"004567\" · ค่าเดิม \"000777\" · ค่าใหม่ \"001234\""
+          }
+        ],
+        "pending": []
+      },
+      "after": [
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GJI3CC0EF",
+              "entityId": 4567,
+              "oldValue": 777,
+              "newValue": 1234,
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส \"004567\" · ค่าเดิม \"000777\" · ค่าใหม่ \"001234\""
+            }
+          ],
+          "pending": []
+        },
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GJI3CC0EF",
+              "entityId": 4567,
+              "oldValue": 777,
+              "newValue": 1234,
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส \"004567\" · ค่าเดิม \"000777\" · ค่าใหม่ \"001234\""
+            }
+          ],
+          "pending": []
+        }
+      ],
+      "toasts": [
+        "⚠ บันทึกประวัติการแก้ไขนี้แล้ว (LOG-MMX2W0GJI3CC0EF) แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ค่าที่หน้าตาเป็นตัวเลขหรือวันที่ (เช่น ขึ้นต้นด้วย 0) อาจแสดงผิดในช่อง Entity ID / Old / New Value · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ · กรุณาแจ้งผู้ดูแลระบบ"
+      ],
+      "pass": false
+    },
+    {
+      "name": "Queue stored but unconfirmed and formatting unavailable",
+      "queueMode": "lost-ack-and-read",
+      "blockFormat": true,
+      "eventId": "LOG-MMX2W0GN5DC436A",
+      "source": {
+        "pdn": "004567",
+        "oldValue": "000777",
+        "newValue": "001234"
+      },
+      "fault": {
+        "attempts": 1,
+        "acknowledgedAsError": 1,
+        "queueStored": true,
+        "readFailures": 1,
+        "formatFailures": 2
+      },
+      "before": {
+        "rows": [
+          {
+            "id": "LOG-MMX2W0GN5DC436A",
+            "entityId": 4567,
+            "oldValue": 777,
+            "newValue": 1234,
+            "reason": "แก้ไขตรงในแท็บฐานข้อมูล · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส \"004567\" · ค่าเดิม \"000777\" · ค่าใหม่ \"001234\""
+          }
+        ],
+        "pending": []
+      },
+      "after": [
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GN5DC436A",
+              "entityId": 4567,
+              "oldValue": 777,
+              "newValue": 1234,
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส \"004567\" · ค่าเดิม \"000777\" · ค่าใหม่ \"001234\""
+            }
+          ],
+          "pending": []
+        },
+        {
+          "refreshOk": true,
+          "rows": [
+            {
+              "id": "LOG-MMX2W0GN5DC436A",
+              "entityId": 4567,
+              "oldValue": 777,
+              "newValue": 1234,
+              "reason": "แก้ไขตรงในแท็บฐานข้อมูล · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส \"004567\" · ค่าเดิม \"000777\" · ค่าใหม่ \"001234\""
+            }
+          ],
+          "pending": []
+        }
+      ],
+      "toasts": [
+        "⚠ บันทึกประวัติการแก้ไขนี้แล้ว (LOG-MMX2W0GN5DC436A) แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ค่าที่หน้าตาเป็นตัวเลขหรือวันที่ (เช่น ขึ้นต้นด้วย 0) อาจแสดงผิดในช่อง Entity ID / Old / New Value · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ · กรุณาแจ้งผู้ดูแลระบบ"
+      ],
+      "pass": false
+    }
+  ]
+}

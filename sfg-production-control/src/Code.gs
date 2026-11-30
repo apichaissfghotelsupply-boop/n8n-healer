@@ -98,7 +98,7 @@ function logSheetEdit_(e, sh) {
     e.source.toast(queued ? '⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (' + st.error + ') — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
       : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (' + st.error + ') — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
   } else if (st.value && st.value.degraded) {
-    e.source.toast('⚠ บันทึกประวัติการแก้ไขนี้แล้ว (' + ev.logId + ') แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ค่าที่หน้าตาเป็นตัวเลขหรือวันที่ (เช่น ขึ้นต้นด้วย 0) อาจแสดงผิดในช่อง Entity ID / Old / New Value · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ · กรุณาแจ้งผู้ดูแลระบบ', APP_NAME, 10);
+    e.source.toast('⚠ บันทึกประวัติการแก้ไขนี้แล้ว (' + ev.logId + ') แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ช่อง Entity ID / Old / New Value อาจแสดงค่าที่ขึ้นต้นด้วย 0 ผิดชั่วคราว · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ และระบบจะซ่อมช่องเหล่านี้ให้เองเมื่อรีเฟรชหรือบันทึกครั้งถัดไป (ถ้ายังไม่หายให้แจ้งผู้ดูแลระบบ)', APP_NAME, 10);
   }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
@@ -191,6 +191,10 @@ function integrityReport_() {
   pendingRequests_().forEach(function (q) {
     if (q.kind === 'audit') {
       issues.push('ประวัติการแก้ไขตรงที่ยังรอบันทึก ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ') → รีเฟรชหรือบันทึกรายการใดก็ได้ ระบบจะเขียนลง LOG_Changes ให้');
+      return;
+    }
+    if (q.kind === 'audit-repair') { // v1.2.6
+      issues.push('ประวัติการแก้ไขตรงที่บันทึกแบบลดระดับและรอซ่อม ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ') → รีเฟรชหรือบันทึกรายการใดก็ได้ ระบบจะซ่อมช่อง Entity ID / Old / New จากข้อมูลกู้คืนในช่อง Reason');
       return;
     }
     issues.push('คำขอที่บันทึกค้าง ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ' · เริ่ม ' + q.startedAt + ') — ' +

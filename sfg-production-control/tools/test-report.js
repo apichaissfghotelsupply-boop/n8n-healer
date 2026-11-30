@@ -14,6 +14,7 @@ const R4 = rd('regressions-r4-after.json'), R4D = rd('regressions-r4-dist.json')
 const R5 = rd('regressions-r5-after.json'), R5D = rd('regressions-r5-dist.json');
 const R6 = rd('regressions-r6-after.json'), R6D = rd('regressions-r6-dist.json');
 const R7 = rd('regressions-r7-after.json'), R7D = rd('regressions-r7-dist.json');
+const R8 = rd('regressions-r8-after.json'), R8D = rd('regressions-r8-dist.json');
 const AFTER = 'after-v' + /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
 const exf = (p) => { try { return fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', p), 'utf8').trim(); } catch (e) { return null; } };
 const exTxt = (e) => e === null ? '⏭ ไม่มีผล (NOT RUN)' : (e === '0' ? '✅ exit 0' : '❌ exit ' + e);
@@ -41,10 +42,12 @@ let md = `# TEST RESULTS — SFG Production Planning & Control v${ver}
 |---|---|
 | **Logic + การทำงานครบวงจรในเครื่อง** (Node.js + Mock ของ Apps Script) | ${R.summary.PASS} กรณีผ่าน · ${R.summary.FAIL || 0} ไม่ผ่าน · จุดตรวจ ${checks - failedChecks}/${checks} ผ่าน |
 | **15 กรณีตามข้อกำหนด** | ${req.filter((r) => r.status === 'PASS').length}/15 ผ่าน · ${req.filter((r) => r.status === 'NOT RUN').length} ไม่ได้รัน (T15 ต้องใช้ Google Sheets จริง) |
-| **ชุดตรวจของผู้ตรวจรอบ v1.2.4** (\`checks/audit-text-migration.cjs\` — ประวัติการแก้ไขตรงเมื่อตั้งรูปแบบ LOG_Changes ล้ม) | src: ${exTxt(exf('audit-text-migration/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('audit-text-migration/' + AFTER + '/dist.exit-code.txt'))} (ก่อนแก้ v1.2.4: src ${exTxt(exf('audit-text-migration/before-v1.2.4/src.exit-code.txt'))} · dist ${exTxt(exf('audit-text-migration/before-v1.2.4/dist.exit-code.txt'))}) |
+| **ชุดตรวจของผู้ตรวจรอบ v1.2.5** (\`checks/audit-fallback-recovery.cjs\` — ทางสำรองของประวัติ: ซ่อมช่อง Entity ID / Old / New หลังบริการกลับมา) | src: ${exTxt(exf('audit-fallback-recovery/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('audit-fallback-recovery/' + AFTER + '/dist.exit-code.txt'))} (ก่อนแก้ v1.2.5: src ${exTxt(exf('audit-fallback-recovery/before-v1.2.5/src.exit-code.txt'))} · dist ${exTxt(exf('audit-fallback-recovery/before-v1.2.5/dist.exit-code.txt'))}) |
+| **ชุดตรวจของผู้ตรวจ** \`checks/audit-text-migration.cjs\` (ประวัติเมื่อตั้งรูปแบบ LOG_Changes ล้มครั้งเดียว) | src: ${exTxt(exf('audit-text-migration/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('audit-text-migration/' + AFTER + '/dist.exit-code.txt'))} |
 | **ชุดตรวจของผู้ตรวจ** \`checks/migration-format.cjs\` (อัปเกรดไฟล์เดิมเมื่ออ่าน flag ล้ม) | src: ${exTxt(exf('migration-format/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('migration-format/' + AFTER + '/dist.exit-code.txt'))} |
 | **ชุดเลขเอกสาร 5 กรณีของผู้ตรวจ** (\`checks/check-text-order-reference.cjs\`) | src: ${exTxt(exf('doc-number-5/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('doc-number-5/' + AFTER + '/dist.exit-code.txt'))} |
 | **baseline ชุดตรวจ v1.2.1 ของผู้ตรวจ** (ชุด v1.2 เดิม 10 ชุดย่อย + request + audit) | ${kitRow} |
+| **ชุดเพิ่มของ Claude รอบ 8** (\`run-regressions-r8.js\` — ซ่อมแถวลดระดับ: ซ่อมไม่ได้ต้องเก็บข้อมูลกู้คืน / ทุกเส้นทางที่ drain / หลายแถว / ข้อมูลเสีย · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R8)} · dist: ${s2(R8D)} |
 | **ชุดเพิ่มของ Claude รอบ 7** (\`run-regressions-r7.js\` — ตั้งรูปแบบ LOG_Changes ล้มต่อเนื่อง / ทางสำรอง / หลายเหตุการณ์ · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R7)} · dist: ${s2(R7D)} |
 | **ชุดเพิ่มของ Claude รอบ 6** (\`run-regressions-r6.js\` — ปรับรูปแบบไม่สำเร็จ / Properties / รีเฟรช · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R6)} · dist: ${s2(R6D)} |
 | **ชุดเลขเอกสารของ Claude รอบ 5** (\`run-regressions-r5.js\`) | src: ${s2(R5)} · dist: ${s2(R5D)} |
@@ -83,7 +86,8 @@ function block(list) {
   return s;
 }
 md += block(req) + '## ผลรายกรณี — กรณีเสริม\n\n' + block(extra);
-if (R7) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 7 (src)\n\nประกอบ checks/audit-text-migration.cjs ของผู้ตรวจ (ไม่ใช้แทน) · ผลบน v1.2.4 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 3\n\n' + block(R7.results);
+if (R8) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 8 (src)\n\nประกอบ checks/audit-fallback-recovery.cjs ของผู้ตรวจ (ไม่ใช้แทน) · ผลบน v1.2.5 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 3\n\n' + block(R8.results);
+if (R7) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 7 (src)\n\nประกอบ checks/audit-text-migration.cjs ของผู้ตรวจ (ไม่ใช้แทน) · v1.2.6: G5/G7 ตรวจช่องหลักหลังซ่อม · ผลบน v1.2.5 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 3 · ผลบน v1.2.4 อยู่ใน evidence/history/v1.2.5/FIX_REPORT_v1.2.5.md\n\n' + block(R7.results);
 if (R6) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 6 (src)\n\nประกอบ checks/migration-format.cjs ของผู้ตรวจ (ไม่ใช้แทน) · ผลบน v1.2.3 อยู่ใน evidence/history/v1.2.4/FIX_REPORT_v1.2.4.md ข้อ 3\n\n' + block(R6.results);
 if (R5) md += '## ผลรายกรณี — ชุดเลขเอกสารของ Claude รอบ 5 (src)\n\nเขียนจากคำอธิบายในผลตรวจ v1.2.2 · ชุดของผู้ตรวจ check-text-order-reference.cjs ผ่าน 5/5 · ผลบน v1.2.2 อยู่ใน evidence/history/v1.2.3/FIX_REPORT_v1.2.3.md ข้อ 3\n\n' + block(R5.results);
 if (R4) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 4 (src)\n\nประกอบชุดตรวจ v1.2.1 ของผู้ตรวจ (ไม่ใช้แทน) · ผลของชุดเดียวกันบน v1.2.1 อยู่ใน evidence/history/v1.2.2/FIX_REPORT_v1.2.2.md ข้อ 6.1\n\n' + block(R4.results);

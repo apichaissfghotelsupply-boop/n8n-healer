@@ -1,5 +1,6 @@
 /**
  * run-regressions-r7.js — ชุดเพิ่มของ Claude รอบ 7 (v1.2.5) ประกอบชุดตรวจของผู้ตรวจ (checks/audit-text-migration.cjs)
+ * v1.2.6: R7-G5 / G7 ตรวจเพิ่มว่าช่อง Entity ID / Old / New ถูกซ่อมเป็นข้อความตรงทุกหลักหลังรีเฟรช (ผลตรวจ v1.2.5 ชี้ว่าเดิมตรวจแค่ Reason + จำนวนแถว)
  * ⚠ ไม่ใช้แทนชุดของผู้ตรวจ · เน้นเส้นทางที่สคริปต์ของผู้ตรวจไม่ได้บังคับ:
  *   - ตั้งรูปแบบ LOG_Changes ล้ม “ต่อเนื่อง” (ไม่ใช่ครั้งเดียว) ทั้งทาง onEdit · รีเฟรช · คำสั่งจากฟอร์ม
  *   - ทางสำรองเมื่อคิวใช้ไม่ได้จริง และกรณีเขียนคิวแล้วได้ error (พฤติกรรมเดิม v1.2.2) ร่วมกับการตั้งรูปแบบล้ม
@@ -160,7 +161,7 @@ test('R7-G4', 'P2', 'ทางสำรอง (คิวใช้ไม่ได
   eq(queueOf(C).length, 0, 'คิวว่าง');
 });
 
-test('R7-G5', 'P2', 'ทางสำรอง (คิวใช้ไม่ได้จริง) · ตั้งรูปแบบล้มต่อเนื่อง → ไม่ทิ้งเหตุการณ์: บันทึก 1 แถว (LOG-M) เก็บค่าตามต้นทางครบทุกหลักในช่อง Reason และแจ้งผู้ใช้ · รีเฟรชแล้วไม่ซ้ำ', () => {
+test('R7-G5', 'P2', 'ทางสำรอง (คิวใช้ไม่ได้จริง) · ตั้งรูปแบบล้มต่อเนื่อง → ไม่ทิ้งเหตุการณ์: บันทึก 1 แถว (LOG-M) เก็บค่าตามต้นทางครบทุกหลักในช่อง Reason และแจ้งผู้ใช้ · v1.2.6: บริการกลับมาแล้วรีเฟรช → ช่อง Entity ID / Old / New เป็นข้อความตรงทุกหลัก ไม่ซ้ำ', () => {
   const x = oldLogFile('004567'), C = x.C;
   const w = wrapQueue(C, 'lost'), f = failLogFormats(C, Infinity);
   try { C.onEdit(editSo(x, '001234')); } finally { f.restore(); w.restore(); }
@@ -171,9 +172,13 @@ test('R7-G5', 'P2', 'ทางสำรอง (คิวใช้ไม่ได
   ok(rows.length === 1 && /^LOG-M/.test(String(rows[0].logId)), 'รหัส LOG-M: ' + (rows[0] && rows[0].logId));
   ok(rs.indexOf('"000777"') >= 0 && rs.indexOf('"001234"') >= 0 && rs.indexOf('"004567"') >= 0, 'Reason เก็บรหัส/ค่าเดิม/ค่าใหม่ตามต้นทางครบทุกหลัก: ' + rs);
   ok(toasts(C).some((t) => /ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason/.test(t)), 'แจ้งผู้ใช้ (ไม่เงียบ): ' + JSON.stringify(toasts(C)));
+  const id = rows[0] && rows[0].logId;
   must(C.sfgRefreshAfterAction(), 'refresh');
   rows = edits(C);
   eq(rows.length, 1, 'หลังรีเฟรชยังแถวเดียว (ไม่ซ้ำ)');
+  // v1.2.6 (ผลตรวจ v1.2.5): ข้อมูลใน Reason อย่างเดียวไม่พอ — ช่องหลักต้องถูกซ่อมเป็นข้อความตรงทุกหลักหลังบริการกลับมา
+  ok(rows.length === 1 && rows[0].logId === id && isText(rows[0].entityId, '004567') && textRow(rows[0], '000777', '001234'), 'หลังรีเฟรช: รหัสเดิม · Entity ID / Old / New เป็นข้อความตรงทุกหลัก: ' + brief(rows));
+  ok(rows.length === 1 && String(rows[0].reason).indexOf('[[SFG-RAW]]') < 0, 'ทิ้งข้อมูลกู้คืนเมื่อแถวถูกต้องแล้ว: ' + (rows[0] && rows[0].reason));
   eq(queueOf(C).length, 0, 'คิวว่าง');
 });
 
@@ -191,7 +196,7 @@ test('R7-G6', 'P2', 'เขียนคิวแล้วได้ error แต�
   eq(queueOf(C).length, 0, 'คิวว่าง');
 });
 
-test('R7-G7', 'P3', 'เขียนคิวแล้วได้ error และอ่านคิวกลับไม่ได้ (ทางสำรองทำงานขณะคิวก็มีเหตุการณ์นี้) · ตั้งรูปแบบล้มต่อเนื่อง → แถวเดียว (ค่าตามต้นทางอยู่ใน Reason) · drain ภายหลังไม่เขียนซ้ำ', () => {
+test('R7-G7', 'P3', 'เขียนคิวแล้วได้ error และอ่านคิวกลับไม่ได้ (ทางสำรองทำงานขณะคิวก็มีเหตุการณ์นี้) · ตั้งรูปแบบล้มต่อเนื่อง → แถวเดียว (ค่าตามต้นทางอยู่ใน Reason) · drain ภายหลังไม่เขียนซ้ำ · v1.2.6: ช่องหลักถูกซ่อมเป็นข้อความตรงทุกหลัก', () => {
   const x = oldLogFile(), C = x.C;
   const w = wrapQueue(C, 'savedNoRead'), f = failLogFormats(C, Infinity);
   try { C.onEdit(editSo(x, '001234')); } finally { f.restore(); w.restore(); }
@@ -202,6 +207,7 @@ test('R7-G7', 'P3', 'เขียนคิวแล้วได้ error แล�
   must(C.sfgRefreshAfterAction(), 'refresh');
   rows = edits(C);
   ok(rows.length === 1 && rows[0].logId === id, 'drain ไม่เขียนซ้ำ (รหัสเดียวกัน): ' + brief(rows));
+  ok(rows.length === 1 && isText(rows[0].entityId, x.pdn) && textRow(rows[0], '000777', '001234'), 'v1.2.6: หลังรีเฟรช Entity ID / Old / New เป็นข้อความตรงทุกหลัก: ' + brief(rows));
   eq(queueOf(C).length, 0, 'คิวว่าง');
 });
 

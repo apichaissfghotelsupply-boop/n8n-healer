@@ -1,0 +1,55 @@
+{
+  "target": "dist",
+  "cases": [
+    {
+      "inject": false,
+      "fired": 0,
+      "first": {
+        "message": "สร้างใบสั่งผลิต DEMO-FORMAT แล้ว (1 รายการ, 1 ล็อต)",
+        "pdnId": "DEMO-FORMAT",
+        "ok": true,
+        "warnings": [],
+        "refresh": true
+      },
+      "afterFirst": [
+        "001234"
+      ],
+      "retry": {
+        "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต DEMO-FORMAT แล้ว (1 รายการ, 1 ล็อต)",
+        "pdnId": "DEMO-FORMAT",
+        "ok": true,
+        "duplicate": true,
+        "warnings": []
+      },
+      "afterRetry": [
+        "001234"
+      ],
+      "pass": true
+    },
+    {
+      "inject": true,
+      "fired": 1,
+      "first": {
+        "message": "สร้างใบสั่งผลิต DEMO-FORMAT แล้ว (1 รายการ, 1 ล็อต)",
+        "pdnId": "DEMO-FORMAT",
+        "ok": true,
+        "warnings": [],
+        "refresh": true
+      },
+      "afterFirst": [
+        "001234"
+      ],
+      "retry": {
+        "message": "รายการนี้บันทึกครบแล้ว (ระบบกันบันทึกซ้ำ) · สร้างใบสั่งผลิต DEMO-FORMAT แล้ว (1 รายการ, 1 ล็อต)",
+        "pdnId": "DEMO-FORMAT",
+        "ok": true,
+        "duplicate": true,
+        "warnings": []
+      },
+      "afterRetry": [
+        "001234"
+      ],
+      "pass": true
+    }
+  ]
+}

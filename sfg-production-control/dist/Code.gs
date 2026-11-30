@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.5
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.6
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -106,7 +106,7 @@ function logSheetEdit_(e, sh) {
     e.source.toast(queued ? '⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (' + st.error + ') — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
       : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (' + st.error + ') — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
   } else if (st.value && st.value.degraded) {
-    e.source.toast('⚠ บันทึกประวัติการแก้ไขนี้แล้ว (' + ev.logId + ') แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ค่าที่หน้าตาเป็นตัวเลขหรือวันที่ (เช่น ขึ้นต้นด้วย 0) อาจแสดงผิดในช่อง Entity ID / Old / New Value · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ · กรุณาแจ้งผู้ดูแลระบบ', APP_NAME, 10);
+    e.source.toast('⚠ บันทึกประวัติการแก้ไขนี้แล้ว (' + ev.logId + ') แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ช่อง Entity ID / Old / New Value อาจแสดงค่าที่ขึ้นต้นด้วย 0 ผิดชั่วคราว · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ และระบบจะซ่อมช่องเหล่านี้ให้เองเมื่อรีเฟรชหรือบันทึกครั้งถัดไป (ถ้ายังไม่หายให้แจ้งผู้ดูแลระบบ)', APP_NAME, 10);
   }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
@@ -201,6 +201,10 @@ function integrityReport_() {
       issues.push('ประวัติการแก้ไขตรงที่ยังรอบันทึก ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ') → รีเฟรชหรือบันทึกรายการใดก็ได้ ระบบจะเขียนลง LOG_Changes ให้');
       return;
     }
+    if (q.kind === 'audit-repair') { // v1.2.6
+      issues.push('ประวัติการแก้ไขตรงที่บันทึกแบบลดระดับและรอซ่อม ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ') → รีเฟรชหรือบันทึกรายการใดก็ได้ ระบบจะซ่อมช่อง Entity ID / Old / New จากข้อมูลกู้คืนในช่อง Reason');
+      return;
+    }
     issues.push('คำขอที่บันทึกค้าง ' + q.requestId + ' (' + q.action + (q.target ? ' · ' + q.target : '') + ' · ' + q.user + ' · เริ่ม ' + q.startedAt + ') — ' +
       (q.lastError || 'ยังเขียนไม่ครบ') + ' → บันทึกรายการใดก็ได้หรือรีเฟรช ระบบจะทำต่อให้ครบ (ถ้าซ้ำหลายครั้งให้ตรวจแท็บ SYS_Requests)');
   });
@@ -247,7 +251,7 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.5';
+var APP_VERSION = '1.2.6';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
@@ -2871,24 +2875,104 @@ function prepareAuditRows_(tb, n) {
  * v1.2.5: ตั้งรูปแบบข้อความให้แถวไม่ได้ และไม่มีคิวให้รอเขียนทีหลัง → ยังบันทึกแถว (ใคร/เมื่อไร/ตาราง/ฟิลด์)
  *         พร้อมเก็บค่าตามต้นทางครบทุกหลักในช่อง Reason (ข้อความผสม — Sheets ไม่แปลงเป็นตัวเลข) → คืน {degraded:true} ให้ผู้เรียกแจ้งผู้ใช้
  *         error อื่น (เช่น เขียนชีตไม่ได้) = throw ตามเดิม
+ * v1.2.6: แถวนี้เองคือที่เก็บถาวรของข้อมูลกู้คืน — ต่อท้าย Reason ด้วย AUDIT_RAW_TAG + JSON ค่าตามต้นทาง (รหัสเหตุการณ์ + Reason เดิม)
+ *         แล้วทุกครั้งที่ drain (รีเฟรช / คำสั่งจากฟอร์ม / แก้ไขตรงครั้งถัดไป) จะซ่อมช่อง Entity ID / Field / Old / New ให้ตรงตามต้นทาง
+ *         (repairDegradedAuditRows_) และทิ้งข้อมูลกู้คืนเมื่อแถวถูกต้องแล้วเท่านั้น
  */
 function writeAuditFallback_(ev) {
   try { appendAuditEventsOnce_([ev]); return { degraded: false }; } catch (e) {
     if (!e || !e.auditFormat) throw e;
     var d = {};
     for (var k in ev) d[k] = ev[k];
-    d.reason = (ev.reason || '') + ' · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส "' + ev.entityId +
-      '" · ค่าเดิม "' + ev.oldValue + '" · ค่าใหม่ "' + ev.newValue + '"';
+    var raw = { id: ev.logId, r: ev.reason || '', e: ev.entityId, f: ev.field, o: ev.oldValue, n: ev.newValue };
+    d.reason = (ev.reason || '') + ' · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลงชั่วคราว (ระบบจะซ่อมให้เองเมื่อบริการกลับมา) — ค่าตามต้นทาง: รหัส "' + ev.entityId +
+      '" · ค่าเดิม "' + ev.oldValue + '" · ค่าใหม่ "' + ev.newValue + '" ' + AUDIT_RAW_TAG + JSON.stringify(raw);
     appendAuditEventsOnce_([d], { unformatted: true });
     return { degraded: true };
   }
 }
+/* ---------------- ซ่อมแถวที่บันทึกแบบลดระดับ (v1.2.6) ----------------
+ * ข้อมูลกู้คืนอยู่ท้ายช่อง Reason ของแถวนั้นเอง: AUDIT_RAW_TAG ตามด้วย JSON {id, r, e, f, o, n} (รหัส LOG-M · Reason เดิม · รหัส · ฟิลด์ · ค่าเดิม · ค่าใหม่)
+ * ค้นเฉพาะช่วงท้าย AUDIT_REPAIR_TAIL แถว: แถวแบบลดระดับเกิดได้เฉพาะช่วงที่ตั้งรูปแบบ LOG_Changes ไม่ได้ ซึ่งคำสั่งจากฟอร์มก็บันทึกไม่ได้เช่นกัน
+ * และทุกเส้นทางที่เขียน LOG_Changes ได้ (คำสั่งจากฟอร์ม / รีเฟรช / แก้ไขตรง) จะซ่อมก่อนเขียนแถวของตัวเอง → แถวที่รอซ่อมอยู่ใกล้ท้ายตารางเสมอ
+ */
+var AUDIT_RAW_TAG = '[[SFG-RAW]]';
+var AUDIT_REPAIR_TAIL = 500;
+var AUDIT_REPAIRED_NOTE = ' · ระบบซ่อมช่องรหัส/ค่าเดิม/ค่าใหม่ให้ตรงตามต้นทางแล้ว (ครั้งแรกบันทึกแบบลดระดับ)';
+/** แถวที่บันทึกแบบลดระดับและยังมีข้อมูลกู้คืน (อ่านอย่างเดียว) — ข้อมูลกู้คืนเสียหรือรหัสไม่ตรงกับแถว = ไม่แตะ */
+function degradedAuditRows_(tb) {
+  tb = tb || openTable_('changelog');
+  var sh = tb.sh, last = sh.getLastRow(), rc = tb.col.reason, ic = tb.col.logId, out = [];
+  if (last < 2 || rc === undefined || ic === undefined) return out;
+  var base = Math.max(2, last - AUDIT_REPAIR_TAIL + 1), n = last - base + 1;
+  var reasons = sh.getRange(base, rc + 1, n, 1).getValues();
+  for (var i = 0; i < n; i++) {
+    var s = reasons[i][0];
+    if (typeof s !== 'string' || s.indexOf(AUDIT_RAW_TAG) < 0) continue;
+    var p = auditRawOf_(s);
+    if (!p || str_(sh.getRange(base + i, ic + 1).getValue()) !== str_(p.id)) continue;
+    out.push({ row: base + i, id: str_(p.id), p: p });
+  }
+  return out;
+}
+/** อ่านข้อมูลกู้คืนจาก Reason: ลองทุกตำแหน่งของ AUDIT_RAW_TAG จนได้ JSON ที่สมบูรณ์ถึงท้ายข้อความ (ค่าของผู้ใช้อาจมีข้อความเดียวกับ tag) */
+function auditRawOf_(s) {
+  for (var at = s.indexOf(AUDIT_RAW_TAG); at >= 0; at = s.indexOf(AUDIT_RAW_TAG, at + 1)) {
+    try {
+      var p = JSON.parse(s.slice(at + AUDIT_RAW_TAG.length));
+      if (p && typeof p === 'object' && p.id) return p;
+    } catch (e) { /* ไม่ใช่ตำแหน่งของข้อมูลกู้คืน — ลองตำแหน่งถัดไป */ }
+  }
+  return null;
+}
+/**
+ * ซ่อมแถวที่บันทึกแบบลดระดับ (ต้องถือ Lock) — คืนจำนวนแถวที่ซ่อมสำเร็จ
+ * ต่อแถว: ตั้งรูปแบบคอลัมน์ของแถวนั้น (ล้ม = throw auditFormat — ข้อมูลกู้คืนยังอยู่ครบ) → เขียน Entity ID / Field / Old / New ตามต้นทาง
+ *         → อ่านกลับเทียบทุกตัวอักษร → ตรงแล้วจึงคืน Reason เดิม (ทิ้งข้อมูลกู้คืน) · ยังไม่ตรง = เก็บข้อมูลกู้คืนไว้ลองรอบหน้า
+ * รหัส LOG-M · เวลา · ผู้แก้ ของแถวไม่เปลี่ยน และไม่เพิ่มแถว
+ */
+function repairDegradedAuditRows_() {
+  if (__lockDepth <= 0) throw new Error('ภายในระบบ: repairDegradedAuditRows_ ต้องเรียกภายใต้ Document Lock');
+  var tb = openTable_('changelog'), sh = tb.sh, list = degradedAuditRows_(tb), fixed = 0;
+  list.forEach(function (d) {
+    try { applyColumnFormats_(tb.t, sh, tb.header, d.row, 1); } catch (e) {
+      var fe = new Error('ระบบเตรียมรูปแบบคอลัมน์ข้อความของ ' + sh.getName() + ' ไม่สำเร็จ (' + shortErr_(e) + ') — ยังซ่อมประวัติ ' + d.id + ' ไม่ได้ (ข้อมูลกู้คืนยังอยู่ครบ)');
+      fe.auditFormat = true;
+      throw fe;
+    }
+    var want = { entityId: d.p.e, field: d.p.f, oldValue: d.p.o, newValue: d.p.n }, keys = [];
+    for (var k in want) if (want[k] !== undefined && want[k] !== null && tb.col[k] !== undefined) keys.push(k);
+    if (!keys.length) return;
+    var cols = keys.map(function (x) { return tb.col[x]; }).sort(function (a, b) { return a - b; });
+    var c0 = cols[0], width = cols[cols.length - 1] - c0 + 1, back;
+    if (width === cols.length) { // คอลัมน์ติดกัน (Entity ID → New Value) → เขียน/อ่านครั้งเดียว
+      var vals = new Array(width);
+      keys.forEach(function (x) { vals[tb.col[x] - c0] = String(want[x]); });
+      sh.getRange(d.row, c0 + 1, 1, width).setValues([vals]);
+      var got = sh.getRange(d.row, c0 + 1, 1, width).getValues()[0];
+      back = function (x) { return got[tb.col[x] - c0]; };
+    } else {
+      keys.forEach(function (x) { sh.getRange(d.row, tb.col[x] + 1).setValue(String(want[x])); });
+      back = function (x) { return sh.getRange(d.row, tb.col[x] + 1).getValue(); };
+    }
+    var ok = keys.every(function (x) { var v = back(x); return typeof v === 'string' && v === String(want[x]); });
+    if (!ok) return;
+    sh.getRange(d.row, tb.col.reason + 1).setValue(String(d.p.r || '') + AUDIT_REPAIRED_NOTE);
+    fixed++;
+  });
+  return fixed;
+}
 /**
  * เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว
  * v1.2.5: ลบออกจากคิวหลังเขียนลงแถวที่ตั้งรูปแบบข้อความแล้วเท่านั้น (ตั้งไม่ได้ → appendAuditEventsOnce_ throw ก่อนเขียน → ไม่ลบ)
+ * v1.2.6: ซ่อมแถวที่บันทึกแบบลดระดับก่อนเสมอ (__auditRepaired = จำนวนที่ซ่อมได้) — ซ่อมไม่ได้ = throw ก่อนลบคิว
+ *         (สำเนาในคิวของเหตุการณ์เดียวกันจึงยังอยู่ และข้อมูลกู้คืนในแถวยังอยู่)
  */
+var __auditRepaired = 0;
 function drainAuditQueue_() {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: drainAuditQueue_ ต้องเรียกภายใต้ Document Lock');
+  __auditRepaired = 0;
+  __auditRepaired = repairDegradedAuditRows_();
   var q = pendingAuditEvents_();
   if (!q.length) return 0;
   var n = appendAuditEventsOnce_(q);
@@ -2919,6 +3003,11 @@ function pendingRequests_() {
       out.push({ kind: 'audit', requestId: str_(r.logId), action: 'บันทึกประวัติการแก้ไขตรง (' + str_(r.entity) + ' · ' + str_(r.field) + ')', target: str_(r.entityId), user: str_(r.user), startedAt: str_(r.timestamp), attempts: 0, lastError: 'ยังไม่ได้เขียนลง LOG_Changes' });
     });
   } catch (e2) { /* ignore */ }
+  try { // v1.2.6: แถวที่บันทึกแบบลดระดับและยังรอซ่อม
+    degradedAuditRows_().forEach(function (d) {
+      out.push({ kind: 'audit-repair', requestId: d.id, action: 'ซ่อมค่าข้อความของประวัติการแก้ไขตรง (' + str_(d.p.f) + ')', target: str_(d.p.e), user: '', startedAt: '', attempts: 0, lastError: 'ช่อง Entity ID / Old / New ยังรอซ่อมจากข้อมูลกู้คืนในช่อง Reason' });
+    });
+  } catch (e3) { /* ignore */ }
   return out;
 }
 
@@ -5058,7 +5147,9 @@ function refreshAll_() {
     } else note = ' · ⚠ ยังเตรียมรูปแบบคอลัมน์ข้อความไม่สำเร็จ — เลื่อนการทำรายการค้างไปครั้งถัดไป';
     // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
     // v1.2.5: ไม่ขึ้นกับผลปรับรูปแบบทั้งไฟล์ด้านบน — ตัวเขียนตั้งรูปแบบข้อความให้แถวที่จะเขียนเองก่อน ตั้งไม่ได้ = ไม่เขียนและไม่ลบออกจากคิว
+    // v1.2.6: drain ซ่อมแถวที่ทางสำรองบันทึกแบบลดระดับก่อน (ช่อง Entity ID / Old / New กลับเป็นข้อความตรงตามต้นทาง)
     var aud = drainAuditQueueSafe_();
+    if (__auditRepaired > 0) note += ' · ซ่อมค่าข้อความของประวัติที่บันทึกแบบลดระดับ ' + __auditRepaired + ' รายการ'; // v1.2.6
     if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
     else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว' + (__auditDrainErr ? ': ' + __auditDrainErr : '') + ')';
     clearTableCache_();
