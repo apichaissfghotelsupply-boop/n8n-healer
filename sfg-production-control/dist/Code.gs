@@ -1,5 +1,5 @@
 /**
- * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.4
+ * SFG Production Planning & Control V1 — ไฟล์รวม (All-in-one) v1.2.5
  * วิธีใช้: วางไฟล์นี้ทั้งหมดในไฟล์ Code.gs ของ Apps Script (ลบโค้ดเดิมในไฟล์ก่อน)
  *         และสร้างไฟล์ HTML ชื่อ "Sidebar" จาก dist/Sidebar.html
  * แหล่งโค้ดแยกไฟล์อยู่ที่โฟลเดอร์ src/ — ไฟล์นี้สร้างอัตโนมัติด้วย node tools/build.js (อย่าแก้ไฟล์นี้โดยตรง)
@@ -90,10 +90,14 @@ function logSheetEdit_(e, sh) {
   try { queueAuditEvents_([ev]); } catch (qe) { queued = auditEventQueued_(ev.logId); }
   // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
   //    ทางสำรอง (คิวใช้ไม่ได้จริง) ใช้ตัวเขียนเดียวกับ drain: รหัส LOG-M… เดิม + ข้ามรหัสที่มีแล้ว → ไม่ซ้ำแม้คิวมีเหตุการณ์นี้อยู่
+  //    v1.2.5: ตัวเขียนตั้งรูปแบบข้อความให้แถวที่จะเขียนเองก่อนทุกครั้ง — ตั้งไม่ได้ = ไม่เขียน และเหตุการณ์ยังอยู่ในคิวพร้อมรหัสเดิม
+  //            (การปรับรูปแบบทั้งไฟล์ด้านล่างเป็นงานครั้งเดียวของไฟล์อัปเกรด ไม่ใช่เงื่อนไขของความถูกต้องของประวัติ)
   var st = runLocked_(8000, function () {
-    columnFormatsReady_(); // v1.2.4: เตรียมรูปแบบคอลัมน์ข้อความก่อนเขียน Log (ไม่สำเร็จก็ยังเขียน — ประวัติต้องไม่หาย)
-    if (!queued) appendAuditEventsOnce_([ev]);
-    return drainAuditQueue_();
+    columnFormatsReady_();
+    var fb = queued ? null : writeAuditFallback_(ev);
+    // ทางสำรองเขียนเหตุการณ์นี้แล้ว → drain เหตุการณ์อื่นที่ค้างล้ม ≠ เหตุการณ์นี้ไม่ถูกบันทึก (เหตุการณ์อื่นยังอยู่ในคิวรอรอบหน้า)
+    var n = queued ? drainAuditQueue_() : drainAuditQueueSafe_();
+    return { drained: n, degraded: !!(fb && fb.degraded) };
   });
   if (st.busy) {
     e.source.toast(queued ? 'ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ — ประวัติการแก้ไขนี้เก็บไว้แล้ว และจะถูกบันทึกลง LOG_Changes อัตโนมัติเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
@@ -101,6 +105,8 @@ function logSheetEdit_(e, sh) {
   } else if (st.error) {
     e.source.toast(queued ? '⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (' + st.error + ') — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
       : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (' + st.error + ') — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
+  } else if (st.value && st.value.degraded) {
+    e.source.toast('⚠ บันทึกประวัติการแก้ไขนี้แล้ว (' + ev.logId + ') แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ค่าที่หน้าตาเป็นตัวเลขหรือวันที่ (เช่น ขึ้นต้นด้วย 0) อาจแสดงผิดในช่อง Entity ID / Old / New Value · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ · กรุณาแจ้งผู้ดูแลระบบ', APP_NAME, 10);
   }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);
@@ -241,7 +247,7 @@ function menuIntegrityCheck() {
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.4';
+var APP_VERSION = '1.2.5';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */
@@ -2792,6 +2798,8 @@ function duplicateResult_(prev) {
  * แล้วจึงเขียนลง LOG_Changes ภายใต้ Document Lock เท่านั้น (drain) — ไม่มีการเขียน LOG_Changes นอก Lock
  * drain ทำซ้ำได้: ข้ามรหัสที่มีใน LOG_Changes แล้ว และลบออกจากคิวหลังเขียนสำเร็จเท่านั้น → ประวัติครบครั้งเดียว ไม่หาย ไม่ซ้ำ
  * drain ทุกครั้งที่: แก้ไขตรงในชีต (ถ้าได้ Lock) · คำสั่งจากฟอร์ม · รีเฟรชทุกแบบ
+ * v1.2.5: “เขียนสำเร็จ” = เขียนลงแถวที่ตั้งรูปแบบข้อความแล้วเท่านั้น — ค่าในประวัติต้องอ่านกลับได้ตรงกับต้นทางทุกตัวอักษร
+ *         (เช่น SO "000777" → "001234" ไม่ใช่ 777 → 1234) แม้ไฟล์อัปเกรดยังปรับรูปแบบทั้งไฟล์ไม่สำเร็จ
  */
 var AUDITQ_PREFIX = 'SFG_AUDITQ_';
 var AUDIT_VALUE_MAX = 1000; // ตัดค่าที่ยาวมากในคิว: Properties เก็บได้ ~9 KB ต่อค่า และอักษรไทย = 3 ไบต์ (ค่าเดิม+ค่าใหม่ ≤ ~6 KB)
@@ -2824,8 +2832,11 @@ function auditEventQueued_(logId) {
 /**
  * เขียนเหตุการณ์ประวัติด้วย “รหัสคงที่ของเหตุการณ์เอง” เฉพาะรหัสที่ยังไม่มีใน LOG_Changes (ต้องถือ Lock)
  * ใช้ร่วมกันทั้งทางคิว (drain) และทางสำรอง (คิวใช้ไม่ได้) → เหตุการณ์เดียวกันมีแถวเดียวเสมอ (v1.2.2)
+ * v1.2.5: ตั้งรูปแบบคอลัมน์ให้ “แถวที่จะเขียน” ก่อนเขียนทุกครั้ง (prepareAuditRows_) ไม่พึ่ง flag ปรับรูปแบบทั้งไฟล์
+ *         ตั้งไม่สำเร็จ = throw (err.auditFormat) ก่อนเขียนสิ่งใด → ทางคิว: เหตุการณ์ยังอยู่ในคิวพร้อมรหัสเดิม รอเขียนรอบถัดไป
+ *         opt.unformatted ใช้เฉพาะทางสำรองที่ไม่มีคิวให้รอ (writeAuditFallback_)
  */
-function appendAuditEventsOnce_(events) {
+function appendAuditEventsOnce_(events, opt) {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: appendAuditEventsOnce_ ต้องเรียกภายใต้ Document Lock');
   if (!events.length) return 0;
   var c = jKeys_({}, 'changelog'), seen = {};
@@ -2835,10 +2846,47 @@ function appendAuditEventsOnce_(events) {
     seen[r.logId] = true;
     return true;
   });
-  if (todo.length) appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
+  if (!todo.length) return 0;
+  if (!(opt && opt.unformatted)) prepareAuditRows_(c.tb, todo.length);
+  appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
   return todo.length;
 }
-/** เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว */
+/**
+ * ตั้งรูปแบบคอลัมน์ตามชนิดข้อมูล (ข้อความ '@' / วันเวลา) ให้ n แถวท้ายตารางที่กำลังจะเขียน (v1.2.5)
+ * ล้มเหลว = throw โดยยังไม่เขียนข้อมูล — ไฟล์อัปเกรดที่คอลัมน์ยังเป็น General จะไม่เขียน "000777" ลงเป็น 777
+ */
+function prepareAuditRows_(tb, n) {
+  try {
+    var sh = tb.sh, start = Math.max(sh.getLastRow(), 1) + 1, need = start + n - 1;
+    if (need > sh.getMaxRows()) growRows_(tb, need - sh.getMaxRows() + 50);
+    applyColumnFormats_(tb.t, sh, tb.header, start, n);
+  } catch (e) {
+    var fe = new Error('ระบบเตรียมรูปแบบคอลัมน์ข้อความของ ' + tb.sh.getName() + ' ไม่สำเร็จ (' + shortErr_(e) + ') — ยังไม่ได้เขียนประวัติ');
+    fe.auditFormat = true;
+    throw fe;
+  }
+}
+/**
+ * ทางสำรองเมื่อคิวใช้ไม่ได้จริง (ต้องถือ Lock): เขียนเหตุการณ์นี้ทันทีด้วยรหัสเดิม — ไม่ทิ้งเหตุการณ์ (พฤติกรรมเดิมตั้งแต่ v1.2.2)
+ * v1.2.5: ตั้งรูปแบบข้อความให้แถวไม่ได้ และไม่มีคิวให้รอเขียนทีหลัง → ยังบันทึกแถว (ใคร/เมื่อไร/ตาราง/ฟิลด์)
+ *         พร้อมเก็บค่าตามต้นทางครบทุกหลักในช่อง Reason (ข้อความผสม — Sheets ไม่แปลงเป็นตัวเลข) → คืน {degraded:true} ให้ผู้เรียกแจ้งผู้ใช้
+ *         error อื่น (เช่น เขียนชีตไม่ได้) = throw ตามเดิม
+ */
+function writeAuditFallback_(ev) {
+  try { appendAuditEventsOnce_([ev]); return { degraded: false }; } catch (e) {
+    if (!e || !e.auditFormat) throw e;
+    var d = {};
+    for (var k in ev) d[k] = ev[k];
+    d.reason = (ev.reason || '') + ' · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส "' + ev.entityId +
+      '" · ค่าเดิม "' + ev.oldValue + '" · ค่าใหม่ "' + ev.newValue + '"';
+    appendAuditEventsOnce_([d], { unformatted: true });
+    return { degraded: true };
+  }
+}
+/**
+ * เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว
+ * v1.2.5: ลบออกจากคิวหลังเขียนลงแถวที่ตั้งรูปแบบข้อความแล้วเท่านั้น (ตั้งไม่ได้ → appendAuditEventsOnce_ throw ก่อนเขียน → ไม่ลบ)
+ */
 function drainAuditQueue_() {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: drainAuditQueue_ ต้องเรียกภายใต้ Document Lock');
   var q = pendingAuditEvents_();
@@ -2848,8 +2896,12 @@ function drainAuditQueue_() {
   q.forEach(function (r) { props.deleteProperty(r._key); });
   return n;
 }
-/** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า) */
-function drainAuditQueueSafe_() { try { return drainAuditQueue_(); } catch (e) { return -1; } }
+var __auditDrainErr = '';
+/** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า · สาเหตุล่าสุดอยู่ใน __auditDrainErr) */
+function drainAuditQueueSafe_() {
+  __auditDrainErr = '';
+  try { return drainAuditQueue_(); } catch (e) { __auditDrainErr = shortErr_(e); return -1; }
+}
 
 /* ---------------- ทำคำขอที่ค้างให้ครบ ---------------- */
 
@@ -5004,9 +5056,11 @@ function refreshAll_() {
         if (rec.length) note = ' · ทำรายการที่บันทึกค้างให้ครบ ' + rec.length + ' รายการ';
       } catch (e) { note = ' · ⚠ ' + e.message; }
     } else note = ' · ⚠ ยังเตรียมรูปแบบคอลัมน์ข้อความไม่สำเร็จ — เลื่อนการทำรายการค้างไปครั้งถัดไป';
-    var aud = drainAuditQueueSafe_(); // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
+    // ประวัติการแก้ไขตรงที่ค้างในคิว → LOG_Changes (ภายใต้ Lock เดียวกัน)
+    // v1.2.5: ไม่ขึ้นกับผลปรับรูปแบบทั้งไฟล์ด้านบน — ตัวเขียนตั้งรูปแบบข้อความให้แถวที่จะเขียนเองก่อน ตั้งไม่ได้ = ไม่เขียนและไม่ลบออกจากคิว
+    var aud = drainAuditQueueSafe_();
     if (aud > 0) note += ' · บันทึกประวัติการแก้ไขตรงที่ค้าง ' + aud + ' รายการ';
-    else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว)';
+    else if (aud < 0) note += ' · ⚠ ยังบันทึกประวัติการแก้ไขตรงที่ค้างไม่สำเร็จ (เก็บไว้ในคิว' + (__auditDrainErr ? ': ' + __auditDrainErr : '') + ')';
     clearTableCache_();
     var m = buildModel_(loadData_());
     updateOptions_(m);

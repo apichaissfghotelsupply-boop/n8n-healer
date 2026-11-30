@@ -1,13 +1,25 @@
 {
-  "reviewKitV123": {
+  "reviewKitV124": {
+    "file": "sfg-production-v1.2.4-review-20261130.zip",
+    "sha256": "5492662bc2e3bc0230f5fa6064504025060e006696011566496d7ba96a162061",
+    "checks": [
+      "checks/audit-text-migration.cjs",
+      "checks/migration-format.cjs",
+      "checks/check-text-order-reference.cjs"
+    ],
+    "sameAsEarlierKits": {
+      "migration-format.cjs = ชุด v1.2.3": true,
+      "check-text-order-reference.cjs = ชุด v1.2.2": true
+    }
+  },
+  "nestedKitV123": {
     "file": "sfg-production-v1.2.3-review-20261128.zip",
     "sha256": "8c0e6bed9b352b6b25fb8fab0d35452ca4f7f28d04e4802dc42438928315838d",
-    "check": "checks/migration-format.cjs"
+    "bundledIn": "sfg-production-v1.2.4-review-20261130.zip/baseline/"
   },
-  "docNumberKitV122": {
+  "nestedKitV122": {
     "file": "sfg-production-v1.2.2-review-20261127.zip",
     "sha256": "4da3ede277295b593b797941967e9b641879392da5a60100a093f8dce34e3db2",
-    "check": "checks/check-text-order-reference.cjs",
     "bundledIn": "sfg-production-v1.2.3-review-20261128.zip/baseline/"
   },
   "baselineKitV121": {
@@ -16,10 +28,10 @@
     "runner": "run-review.js",
     "bundledIn": "sfg-production-v1.2.2-review-20261127.zip/baseline/"
   },
-  "baseZipV123": {
-    "file": "sfg-production-control-v1.2.3-review.zip",
-    "sha256": "4d24bcebbe2ddb3e8596a1ff7bff3f1768b488ba70539e044ff67dfd198101a4"
+  "baseZipV124": {
+    "file": "sfg-production-control-v1.2.4-review.zip",
+    "sha256": "2be9756f727fbf66b4fa94f1fb0ecfdd022d3cc7e8ef06116fb9de371c2d86bb"
   },
   "node": "v22.23.5",
-  "collectedAt": "2026-11-28T11:30:25.750Z"
+  "collectedAt": "2026-11-30T02:33:40.108Z"
 }

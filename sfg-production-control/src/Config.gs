@@ -6,7 +6,7 @@
  */
 
 var APP_NAME = 'SFG Production';
-var APP_VERSION = '1.2.4';
+var APP_VERSION = '1.2.5';
 var SCHEMA_VERSION = 4;
 
 /** ชื่อแท็บทั้งหมด — แท็บ 01–06 คือหน้าจอหลักของพนักงาน */

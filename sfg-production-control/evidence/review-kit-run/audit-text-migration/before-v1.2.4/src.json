@@ -1,0 +1,147 @@
+{
+  "target": "src",
+  "cases": [
+    {
+      "entry": "onEdit",
+      "inject": false,
+      "fired": 0,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": null,
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPN6CD3553",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPN6CD3553",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "pass": true
+    },
+    {
+      "entry": "onEdit",
+      "inject": true,
+      "fired": 1,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": null,
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPQO6176E7",
+            "old": 777,
+            "value": 1234
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPQO6176E7",
+            "old": 777,
+            "value": 1234
+          }
+        ],
+        "queue": []
+      },
+      "pass": false
+    },
+    {
+      "entry": "refresh",
+      "inject": false,
+      "fired": 0,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": {
+        "changes": [],
+        "queue": [
+          {
+            "id": "LOG-MMX2NLPTKFA5EC8",
+            "old": "000777",
+            "value": "001234"
+          }
+        ]
+      },
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPTKFA5EC8",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPTKFA5EC8",
+            "old": "000777",
+            "value": "001234"
+          }
+        ],
+        "queue": []
+      },
+      "pass": true
+    },
+    {
+      "entry": "refresh",
+      "inject": true,
+      "fired": 1,
+      "source": {
+        "oldValue": "000777",
+        "value": "001234"
+      },
+      "queuedBeforeRefresh": {
+        "changes": [],
+        "queue": [
+          {
+            "id": "LOG-MMX2NLPWF966AD6",
+            "old": "000777",
+            "value": "001234"
+          }
+        ]
+      },
+      "afterAction": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPWF966AD6",
+            "old": 777,
+            "value": 1234
+          }
+        ],
+        "queue": []
+      },
+      "afterRecovery": {
+        "changes": [
+          {
+            "id": "LOG-MMX2NLPWF966AD6",
+            "old": 777,
+            "value": 1234
+          }
+        ],
+        "queue": []
+      },
+      "pass": false
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "label": "after",
   "src": "/home/user/n8n-healer/sfg-production-control/src",
-  "runAt": "2026-11-28T11:29:24.664Z",
+  "runAt": "2026-11-30T02:32:47.389Z",
   "summary": {
     "PASS": 7,
     "FAIL": 0
@@ -107,7 +107,7 @@
         },
         {
           "ok": true,
-          "msg": "ใช้รหัสคงที่ LOG-M…: LOG-MMX0BVBIW93896E"
+          "msg": "ใช้รหัสคงที่ LOG-M…: LOG-MMX2NKXDG1D15C7"
         },
         {
           "ok": true,
@@ -128,7 +128,7 @@
         },
         {
           "ok": true,
-          "msg": "มีแถวเดียว รหัส LOG-M: [\"LOG-MMX0BVBNF909409\"]"
+          "msg": "มีแถวเดียว รหัส LOG-M: [\"LOG-MMX2NKXGAE98F52\"]"
         },
         {
           "ok": true,
@@ -149,7 +149,7 @@
         },
         {
           "ok": true,
-          "msg": "เขียนทันทีใต้ Lock 1 แถว รหัส LOG-M: [\"LOG-MMX0BVBQT62FCD2\"]"
+          "msg": "เขียนทันทีใต้ Lock 1 แถว รหัส LOG-M: [\"LOG-MMX2NKXIIB07D3D\"]"
         },
         {
           "ok": true,

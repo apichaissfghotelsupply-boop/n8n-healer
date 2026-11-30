@@ -13,10 +13,12 @@ const R3 = rd('regressions-r3-after.json'), R3D = rd('regressions-r3-dist.json')
 const R4 = rd('regressions-r4-after.json'), R4D = rd('regressions-r4-dist.json'), UI4 = rd('ui-r4-after.json'), UI4D = rd('ui-r4-dist.json');
 const R5 = rd('regressions-r5-after.json'), R5D = rd('regressions-r5-dist.json');
 const R6 = rd('regressions-r6-after.json'), R6D = rd('regressions-r6-dist.json');
+const R7 = rd('regressions-r7-after.json'), R7D = rd('regressions-r7-dist.json');
+const AFTER = 'after-v' + /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
 const exf = (p) => { try { return fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', p), 'utf8').trim(); } catch (e) { return null; } };
 const exTxt = (e) => e === null ? '⏭ ไม่มีผล (NOT RUN)' : (e === '0' ? '✅ exit 0' : '❌ exit ' + e);
 let KIT = null, KITX = null;
-try { KIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'baseline-v1.2.1', 'after-v1.2.4', 'latest-review-results.json'), 'utf8')); KITX = fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'baseline-v1.2.1', 'after-v1.2.4', 'exit-code.txt'), 'utf8').trim(); } catch (e) { KIT = null; }
+try { KIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'baseline-v1.2.1', AFTER, 'latest-review-results.json'), 'utf8')); KITX = fs.readFileSync(path.join(ROOT, 'evidence', 'review-kit-run', 'baseline-v1.2.1', AFTER, 'exit-code.txt'), 'utf8').trim(); } catch (e) { KIT = null; }
 const ver = /var APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src', 'Config.gs'), 'utf8'))[1];
 const s2 = (x) => !x ? 'ไม่มีผล (NOT RUN)' : (!x.summary.PASS && x.summary['NOT RUN']) ? '⏭ NOT RUN' : x.summary.PASS + ' ผ่าน · ' + (x.summary.FAIL || 0) + ' ไม่ผ่าน' + (x.checks ? ' · จุดตรวจ ' + x.passed + '/' + x.checks : '');
 const kitRow = KIT ? (KITX === '0' ? '✅ ' : '❌ ') + 'exit ' + KITX + ' · ' + KIT.suites.map((x) => x.name + ' ' + (x.status || (x.exitCode === 0 ? 'PASS' : 'FAIL'))).join(' · ') + ' · รันเมื่อ ' + KIT.runAt + ' (รายละเอียดก่อน–หลังใน FIX_REPORT.md)' : '⏭ ไม่มีผล (NOT RUN)';
@@ -39,9 +41,11 @@ let md = `# TEST RESULTS — SFG Production Planning & Control v${ver}
 |---|---|
 | **Logic + การทำงานครบวงจรในเครื่อง** (Node.js + Mock ของ Apps Script) | ${R.summary.PASS} กรณีผ่าน · ${R.summary.FAIL || 0} ไม่ผ่าน · จุดตรวจ ${checks - failedChecks}/${checks} ผ่าน |
 | **15 กรณีตามข้อกำหนด** | ${req.filter((r) => r.status === 'PASS').length}/15 ผ่าน · ${req.filter((r) => r.status === 'NOT RUN').length} ไม่ได้รัน (T15 ต้องใช้ Google Sheets จริง) |
-| **ชุดตรวจของผู้ตรวจรอบ v1.2.3** (\`checks/migration-format.cjs\` — อัปเกรดไฟล์เดิมเมื่ออ่าน flag ล้ม) | src: ${exTxt(exf('migration-format/after-v1.2.4/src.exit-code.txt'))} · dist: ${exTxt(exf('migration-format/after-v1.2.4/dist.exit-code.txt'))} (ก่อนแก้ v1.2.3: src ${exTxt(exf('migration-format/before-v1.2.3/src.exit-code.txt'))} · dist ${exTxt(exf('migration-format/before-v1.2.3/dist.exit-code.txt'))}) |
-| **ชุดเลขเอกสาร 5 กรณีของผู้ตรวจ (v1.2.2)** (\`checks/check-text-order-reference.cjs\`) | src: ${exTxt(exf('doc-number-5/after-v1.2.4/src.exit-code.txt'))} · dist: ${exTxt(exf('doc-number-5/after-v1.2.4/dist.exit-code.txt'))} |
+| **ชุดตรวจของผู้ตรวจรอบ v1.2.4** (\`checks/audit-text-migration.cjs\` — ประวัติการแก้ไขตรงเมื่อตั้งรูปแบบ LOG_Changes ล้ม) | src: ${exTxt(exf('audit-text-migration/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('audit-text-migration/' + AFTER + '/dist.exit-code.txt'))} (ก่อนแก้ v1.2.4: src ${exTxt(exf('audit-text-migration/before-v1.2.4/src.exit-code.txt'))} · dist ${exTxt(exf('audit-text-migration/before-v1.2.4/dist.exit-code.txt'))}) |
+| **ชุดตรวจของผู้ตรวจ** \`checks/migration-format.cjs\` (อัปเกรดไฟล์เดิมเมื่ออ่าน flag ล้ม) | src: ${exTxt(exf('migration-format/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('migration-format/' + AFTER + '/dist.exit-code.txt'))} |
+| **ชุดเลขเอกสาร 5 กรณีของผู้ตรวจ** (\`checks/check-text-order-reference.cjs\`) | src: ${exTxt(exf('doc-number-5/' + AFTER + '/src.exit-code.txt'))} · dist: ${exTxt(exf('doc-number-5/' + AFTER + '/dist.exit-code.txt'))} |
 | **baseline ชุดตรวจ v1.2.1 ของผู้ตรวจ** (ชุด v1.2 เดิม 10 ชุดย่อย + request + audit) | ${kitRow} |
+| **ชุดเพิ่มของ Claude รอบ 7** (\`run-regressions-r7.js\` — ตั้งรูปแบบ LOG_Changes ล้มต่อเนื่อง / ทางสำรอง / หลายเหตุการณ์ · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R7)} · dist: ${s2(R7D)} |
 | **ชุดเพิ่มของ Claude รอบ 6** (\`run-regressions-r6.js\` — ปรับรูปแบบไม่สำเร็จ / Properties / รีเฟรช · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R6)} · dist: ${s2(R6D)} |
 | **ชุดเลขเอกสารของ Claude รอบ 5** (\`run-regressions-r5.js\`) | src: ${s2(R5)} · dist: ${s2(R5D)} |
 | **ชุดเพิ่มของ Claude รอบ 4** (\`run-regressions-r4.js\` — ลายนิ้วมือ v2 / รหัสคงที่ของประวัติการแก้ไขตรง · ไม่ใช้แทนชุดตรวจ) | src: ${s2(R4)} · dist: ${s2(R4D)} |
@@ -79,7 +83,8 @@ function block(list) {
   return s;
 }
 md += block(req) + '## ผลรายกรณี — กรณีเสริม\n\n' + block(extra);
-if (R6) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 6 (src)\n\nประกอบ checks/migration-format.cjs ของผู้ตรวจ (ไม่ใช้แทน) · ผลบน v1.2.3 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 3\n\n' + block(R6.results);
+if (R7) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 7 (src)\n\nประกอบ checks/audit-text-migration.cjs ของผู้ตรวจ (ไม่ใช้แทน) · ผลบน v1.2.4 อยู่ใน [FIX_REPORT.md](FIX_REPORT.md) ข้อ 3\n\n' + block(R7.results);
+if (R6) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 6 (src)\n\nประกอบ checks/migration-format.cjs ของผู้ตรวจ (ไม่ใช้แทน) · ผลบน v1.2.3 อยู่ใน evidence/history/v1.2.4/FIX_REPORT_v1.2.4.md ข้อ 3\n\n' + block(R6.results);
 if (R5) md += '## ผลรายกรณี — ชุดเลขเอกสารของ Claude รอบ 5 (src)\n\nเขียนจากคำอธิบายในผลตรวจ v1.2.2 · ชุดของผู้ตรวจ check-text-order-reference.cjs ผ่าน 5/5 · ผลบน v1.2.2 อยู่ใน evidence/history/v1.2.3/FIX_REPORT_v1.2.3.md ข้อ 3\n\n' + block(R5.results);
 if (R4) md += '## ผลรายกรณี — ชุดเพิ่มของ Claude รอบ 4 (src)\n\nประกอบชุดตรวจ v1.2.1 ของผู้ตรวจ (ไม่ใช้แทน) · ผลของชุดเดียวกันบน v1.2.1 อยู่ใน evidence/history/v1.2.2/FIX_REPORT_v1.2.2.md ข้อ 6.1\n\n' + block(R4.results);
 if (UI4) md += '## ผลรายกรณี — ฟอร์ม Chromium รอบ 4 (src)\n\n' + block(UI4.results);

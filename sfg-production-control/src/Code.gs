@@ -82,10 +82,14 @@ function logSheetEdit_(e, sh) {
   try { queueAuditEvents_([ev]); } catch (qe) { queued = auditEventQueued_(ev.logId); }
   // 2) เขียนลง LOG_Changes ภายใต้ Lock เท่านั้น (เขียนทุกเหตุการณ์ที่ค้างในคิว) — ไม่มีทางสำรองที่เขียนนอก Lock
   //    ทางสำรอง (คิวใช้ไม่ได้จริง) ใช้ตัวเขียนเดียวกับ drain: รหัส LOG-M… เดิม + ข้ามรหัสที่มีแล้ว → ไม่ซ้ำแม้คิวมีเหตุการณ์นี้อยู่
+  //    v1.2.5: ตัวเขียนตั้งรูปแบบข้อความให้แถวที่จะเขียนเองก่อนทุกครั้ง — ตั้งไม่ได้ = ไม่เขียน และเหตุการณ์ยังอยู่ในคิวพร้อมรหัสเดิม
+  //            (การปรับรูปแบบทั้งไฟล์ด้านล่างเป็นงานครั้งเดียวของไฟล์อัปเกรด ไม่ใช่เงื่อนไขของความถูกต้องของประวัติ)
   var st = runLocked_(8000, function () {
-    columnFormatsReady_(); // v1.2.4: เตรียมรูปแบบคอลัมน์ข้อความก่อนเขียน Log (ไม่สำเร็จก็ยังเขียน — ประวัติต้องไม่หาย)
-    if (!queued) appendAuditEventsOnce_([ev]);
-    return drainAuditQueue_();
+    columnFormatsReady_();
+    var fb = queued ? null : writeAuditFallback_(ev);
+    // ทางสำรองเขียนเหตุการณ์นี้แล้ว → drain เหตุการณ์อื่นที่ค้างล้ม ≠ เหตุการณ์นี้ไม่ถูกบันทึก (เหตุการณ์อื่นยังอยู่ในคิวรอรอบหน้า)
+    var n = queued ? drainAuditQueue_() : drainAuditQueueSafe_();
+    return { drained: n, degraded: !!(fb && fb.degraded) };
   });
   if (st.busy) {
     e.source.toast(queued ? 'ระบบกำลังบันทึกข้อมูลของผู้ใช้อื่นอยู่ — ประวัติการแก้ไขนี้เก็บไว้แล้ว และจะถูกบันทึกลง LOG_Changes อัตโนมัติเมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
@@ -93,6 +97,8 @@ function logSheetEdit_(e, sh) {
   } else if (st.error) {
     e.source.toast(queued ? '⚠ ยังบันทึกประวัติการแก้ไขลง LOG_Changes ไม่สำเร็จ (' + st.error + ') — ระบบเก็บไว้แล้ว จะบันทึกให้เมื่อมีการบันทึกหรือรีเฟรชครั้งถัดไป'
       : '⚠ บันทึกประวัติการแก้ไขนี้ไม่สำเร็จ (' + st.error + ') — กรุณาแจ้งผู้ดูแลระบบว่าแก้ ' + sh.getName() + ' ' + field, APP_NAME, 10);
+  } else if (st.value && st.value.degraded) {
+    e.source.toast('⚠ บันทึกประวัติการแก้ไขนี้แล้ว (' + ev.logId + ') แต่ตั้งรูปแบบข้อความของ LOG_Changes ไม่สำเร็จ — ค่าที่หน้าตาเป็นตัวเลขหรือวันที่ (เช่น ขึ้นต้นด้วย 0) อาจแสดงผิดในช่อง Entity ID / Old / New Value · ค่าตามต้นทางครบทุกหลักอยู่ในช่อง Reason ของแถวนี้ · กรุณาแจ้งผู้ดูแลระบบ', APP_NAME, 10);
   }
   if (single && (field === 'Completed Qty' || field === 'Rejected Qty')) {
     e.source.toast('ช่องนี้ระบบคำนวณจาก Log — ค่าที่พิมพ์จะถูกเขียนทับเมื่อรีเฟรช ให้ใช้เมนู บันทึกผล / ปรับยอด แทน', APP_NAME, 8);

@@ -241,6 +241,8 @@ function duplicateResult_(prev) {
  * แล้วจึงเขียนลง LOG_Changes ภายใต้ Document Lock เท่านั้น (drain) — ไม่มีการเขียน LOG_Changes นอก Lock
  * drain ทำซ้ำได้: ข้ามรหัสที่มีใน LOG_Changes แล้ว และลบออกจากคิวหลังเขียนสำเร็จเท่านั้น → ประวัติครบครั้งเดียว ไม่หาย ไม่ซ้ำ
  * drain ทุกครั้งที่: แก้ไขตรงในชีต (ถ้าได้ Lock) · คำสั่งจากฟอร์ม · รีเฟรชทุกแบบ
+ * v1.2.5: “เขียนสำเร็จ” = เขียนลงแถวที่ตั้งรูปแบบข้อความแล้วเท่านั้น — ค่าในประวัติต้องอ่านกลับได้ตรงกับต้นทางทุกตัวอักษร
+ *         (เช่น SO "000777" → "001234" ไม่ใช่ 777 → 1234) แม้ไฟล์อัปเกรดยังปรับรูปแบบทั้งไฟล์ไม่สำเร็จ
  */
 var AUDITQ_PREFIX = 'SFG_AUDITQ_';
 var AUDIT_VALUE_MAX = 1000; // ตัดค่าที่ยาวมากในคิว: Properties เก็บได้ ~9 KB ต่อค่า และอักษรไทย = 3 ไบต์ (ค่าเดิม+ค่าใหม่ ≤ ~6 KB)
@@ -273,8 +275,11 @@ function auditEventQueued_(logId) {
 /**
  * เขียนเหตุการณ์ประวัติด้วย “รหัสคงที่ของเหตุการณ์เอง” เฉพาะรหัสที่ยังไม่มีใน LOG_Changes (ต้องถือ Lock)
  * ใช้ร่วมกันทั้งทางคิว (drain) และทางสำรอง (คิวใช้ไม่ได้) → เหตุการณ์เดียวกันมีแถวเดียวเสมอ (v1.2.2)
+ * v1.2.5: ตั้งรูปแบบคอลัมน์ให้ “แถวที่จะเขียน” ก่อนเขียนทุกครั้ง (prepareAuditRows_) ไม่พึ่ง flag ปรับรูปแบบทั้งไฟล์
+ *         ตั้งไม่สำเร็จ = throw (err.auditFormat) ก่อนเขียนสิ่งใด → ทางคิว: เหตุการณ์ยังอยู่ในคิวพร้อมรหัสเดิม รอเขียนรอบถัดไป
+ *         opt.unformatted ใช้เฉพาะทางสำรองที่ไม่มีคิวให้รอ (writeAuditFallback_)
  */
-function appendAuditEventsOnce_(events) {
+function appendAuditEventsOnce_(events, opt) {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: appendAuditEventsOnce_ ต้องเรียกภายใต้ Document Lock');
   if (!events.length) return 0;
   var c = jKeys_({}, 'changelog'), seen = {};
@@ -284,10 +289,47 @@ function appendAuditEventsOnce_(events) {
     seen[r.logId] = true;
     return true;
   });
-  if (todo.length) appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
+  if (!todo.length) return 0;
+  if (!(opt && opt.unformatted)) prepareAuditRows_(c.tb, todo.length);
+  appendData_(c.tb, todo.map(function (r) { var o = {}; for (var k in r) if (k !== '_key') o[k] = r[k]; return toRowArray_(c.tb, o); }));
   return todo.length;
 }
-/** เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว */
+/**
+ * ตั้งรูปแบบคอลัมน์ตามชนิดข้อมูล (ข้อความ '@' / วันเวลา) ให้ n แถวท้ายตารางที่กำลังจะเขียน (v1.2.5)
+ * ล้มเหลว = throw โดยยังไม่เขียนข้อมูล — ไฟล์อัปเกรดที่คอลัมน์ยังเป็น General จะไม่เขียน "000777" ลงเป็น 777
+ */
+function prepareAuditRows_(tb, n) {
+  try {
+    var sh = tb.sh, start = Math.max(sh.getLastRow(), 1) + 1, need = start + n - 1;
+    if (need > sh.getMaxRows()) growRows_(tb, need - sh.getMaxRows() + 50);
+    applyColumnFormats_(tb.t, sh, tb.header, start, n);
+  } catch (e) {
+    var fe = new Error('ระบบเตรียมรูปแบบคอลัมน์ข้อความของ ' + tb.sh.getName() + ' ไม่สำเร็จ (' + shortErr_(e) + ') — ยังไม่ได้เขียนประวัติ');
+    fe.auditFormat = true;
+    throw fe;
+  }
+}
+/**
+ * ทางสำรองเมื่อคิวใช้ไม่ได้จริง (ต้องถือ Lock): เขียนเหตุการณ์นี้ทันทีด้วยรหัสเดิม — ไม่ทิ้งเหตุการณ์ (พฤติกรรมเดิมตั้งแต่ v1.2.2)
+ * v1.2.5: ตั้งรูปแบบข้อความให้แถวไม่ได้ และไม่มีคิวให้รอเขียนทีหลัง → ยังบันทึกแถว (ใคร/เมื่อไร/ตาราง/ฟิลด์)
+ *         พร้อมเก็บค่าตามต้นทางครบทุกหลักในช่อง Reason (ข้อความผสม — Sheets ไม่แปลงเป็นตัวเลข) → คืน {degraded:true} ให้ผู้เรียกแจ้งผู้ใช้
+ *         error อื่น (เช่น เขียนชีตไม่ได้) = throw ตามเดิม
+ */
+function writeAuditFallback_(ev) {
+  try { appendAuditEventsOnce_([ev]); return { degraded: false }; } catch (e) {
+    if (!e || !e.auditFormat) throw e;
+    var d = {};
+    for (var k in ev) d[k] = ev[k];
+    d.reason = (ev.reason || '') + ' · ⚠ ตั้งรูปแบบข้อความไม่สำเร็จ ช่องรหัส/ค่าเดิม/ค่าใหม่อาจถูกแปลง — ค่าตามต้นทาง: รหัส "' + ev.entityId +
+      '" · ค่าเดิม "' + ev.oldValue + '" · ค่าใหม่ "' + ev.newValue + '"';
+    appendAuditEventsOnce_([d], { unformatted: true });
+    return { degraded: true };
+  }
+}
+/**
+ * เขียนเหตุการณ์ในคิวลง LOG_Changes (ต้องถือ Lock) — คืนจำนวนแถวที่เขียนใหม่ · ล้มเหลว = throw และเหตุการณ์ยังอยู่ในคิว
+ * v1.2.5: ลบออกจากคิวหลังเขียนลงแถวที่ตั้งรูปแบบข้อความแล้วเท่านั้น (ตั้งไม่ได้ → appendAuditEventsOnce_ throw ก่อนเขียน → ไม่ลบ)
+ */
 function drainAuditQueue_() {
   if (__lockDepth <= 0) throw new Error('ภายในระบบ: drainAuditQueue_ ต้องเรียกภายใต้ Document Lock');
   var q = pendingAuditEvents_();
@@ -297,8 +339,12 @@ function drainAuditQueue_() {
   q.forEach(function (r) { props.deleteProperty(r._key); });
   return n;
 }
-/** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า) */
-function drainAuditQueueSafe_() { try { return drainAuditQueue_(); } catch (e) { return -1; } }
+var __auditDrainErr = '';
+/** drain แบบไม่ให้คำสั่งหลักล้ม (ล้มเหลว = เก็บไว้ในคิวรอรอบหน้า · สาเหตุล่าสุดอยู่ใน __auditDrainErr) */
+function drainAuditQueueSafe_() {
+  __auditDrainErr = '';
+  try { return drainAuditQueue_(); } catch (e) { __auditDrainErr = shortErr_(e); return -1; }
+}
 
 /* ---------------- ทำคำขอที่ค้างให้ครบ ---------------- */
 
